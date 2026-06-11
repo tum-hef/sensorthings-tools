@@ -1,2 +1,0 @@
-2026-06-03 10:17:48,492 - base - list - DEBUG - LIST https://6031-frost.hef.tum.de/FROST-Server/v1.0/Things params={} max_results=None
-2026-06-03 10:17:48,495 - base - _paginate - DEBUG - Fetching page: https://6031-frost.hef.tum.de/FROST-Server/v1.0/Things
