@@ -6,8 +6,8 @@ from typing import Any
 
 import requests
 
-from stapy.auth.base import AuthProvider
-from stapy.models.query_params import QueryParams
+from statools.auth.base import AuthProvider
+from statools.models.query_params import QueryParams
 
 from .exceptions import STAAuthError, STAClientError, STANotFoundError
 
@@ -83,7 +83,10 @@ class STAClient:
             self._raise_for_status(resp)
             data = resp.json()
 
-            for entity in data.get("value", []):
+            # GeoJSON FeatureCollection responses use "features"; standard STA
+            # responses use "value".
+            entities = data.get("value") or data.get("features") or []
+            for entity in entities:
                 yield entity
                 yielded += 1
                 if max_results is not None and yielded >= max_results:

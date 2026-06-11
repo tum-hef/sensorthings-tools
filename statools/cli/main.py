@@ -5,15 +5,15 @@ from typing import Annotated, Optional
 import typer
 from rich.console import Console
 
-from stapy.cli.context import build_context
-from stapy.cli.datastreams import datastreams_app
-from stapy.cli.locations import locations_app
-from stapy.cli.observations import observations_app
-from stapy.cli.observed_properties import observed_properties_app
-from stapy.cli.output import print_entity, print_error
-from stapy.cli.sensors import sensors_app
-from stapy.cli.things import things_app
-from stapy.client.exceptions import STAClientError
+from statools.cli.context import build_context
+from statools.cli.datastreams import datastreams_app
+from statools.cli.locations import locations_app
+from statools.cli.observations import observations_app
+from statools.cli.observed_properties import observed_properties_app
+from statools.cli.output import print_entity, print_error
+from statools.cli.sensors import sensors_app
+from statools.cli.things import things_app
+from statools.client.exceptions import STAClientError
 
 app = typer.Typer(
     name="stapy",

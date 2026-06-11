@@ -13,6 +13,7 @@ class QueryParams(BaseModel):
     skip: int | None = None
     count: bool | None = None
     orderby: str | None = None
+    result_format: str | None = None
 
     def to_dict(self) -> dict[str, str]:
         """Return a dict of non-None OData query parameters (prefixed with $)."""
@@ -31,4 +32,6 @@ class QueryParams(BaseModel):
             params["$count"] = "true" if self.count else "false"
         if self.orderby is not None:
             params["$orderby"] = self.orderby
+        if self.result_format is not None:
+            params["$resultFormat"] = self.result_format
         return params

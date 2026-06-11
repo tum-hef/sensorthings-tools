@@ -5,19 +5,19 @@ from typing import Annotated, Optional
 
 import typer
 
-from stapy.cli._shared import get_cli_context, load_payload, make_query_params
-from stapy.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from stapy.client.entity_sets import EntitySet
-from stapy.client.exceptions import STAClientError
+from statools.cli._shared import get_cli_context, load_payload, make_query_params
+from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from statools.client.entity_sets import EntitySet
+from statools.client.exceptions import STAClientError
 
-ENTITY_SET = EntitySet.OBSERVED_PROPERTIES.value
+ENTITY_SET = EntitySet.OBSERVATIONS.value
 
-observed_properties_app = typer.Typer(
-    name="observed-property", help="Manage ObservedProperty entities.")
+observations_app = typer.Typer(
+    name="observation", help="Manage Observation entities.")
 
 
-@observed_properties_app.command("list")
-def list_observed_properties(
+@observations_app.command("list")
+def list_observations(
     ctx: typer.Context,
     filter: Annotated[Optional[str], typer.Option(
         "--filter", "-f", help="OData $filter expression")] = None,
@@ -33,15 +33,17 @@ def list_observed_properties(
         "--count/--no-count", help="Request count")] = None,
     orderby: Annotated[Optional[str], typer.Option(
         "--orderby", help="OData $orderby")] = None,
+    result_format: Annotated[Optional[str], typer.Option(
+        "--result-format", help="OData $resultFormat (e.g. GeoJSON, CSV, DataArray)")] = None,
     output: Annotated[Optional[Path], typer.Option(
         "--output", "-o", help="Write results to file (csv or json)")] = None,
     fmt: Annotated[OutputFormat, typer.Option(
         "--format", help="Output file format")] = OutputFormat.json,
 ) -> None:
-    """List ObservedProperties."""
+    """List Observations."""
     cli_ctx = get_cli_context(ctx)
     params = make_query_params(
-        filter, select, expand, top, skip, count, orderby)
+        filter, select, expand, top, skip, count, orderby, result_format)
     try:
         entities = cli_ctx.client.list(ENTITY_SET, params)
     except STAClientError as exc:
@@ -54,14 +56,14 @@ def list_observed_properties(
         print_entity_table(entities, ENTITY_SET)
 
 
-@observed_properties_app.command("get")
-def get_observed_property(
+@observations_app.command("get")
+def get_observation(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="ObservedProperty @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
     expand: Annotated[Optional[str], typer.Option(
         "--expand", "-e", help="OData $expand")] = None,
 ) -> None:
-    """Get a single ObservedProperty by ID."""
+    """Get a single Observation by ID."""
     cli_ctx = get_cli_context(ctx)
     params = {"$expand": expand} if expand else None
     try:
@@ -69,18 +71,18 @@ def get_observed_property(
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_entity(entity, title=f"ObservedProperty ({entity_id})")
+    print_entity(entity, title=f"Observation ({entity_id})")
 
 
-@observed_properties_app.command("create")
-def create_observed_property(
+@observations_app.command("create")
+def create_observation(
     ctx: typer.Context,
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Create a new ObservedProperty."""
+    """Create a new Observation."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -88,25 +90,24 @@ def create_observed_property(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(
-        f"ObservedProperty created (id={entity.get('@iot.id', '?')})")
-    print_entity(entity, title="Created ObservedProperty")
+    print_success(f"Observation created (id={entity.get('@iot.id', '?')})")
+    print_entity(entity, title="Created Observation")
 
 
-@observed_properties_app.command("delete")
-def delete_observed_property(
+@observations_app.command("delete")
+def delete_observation(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="ObservedProperty @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
     yes: Annotated[bool, typer.Option(
         "--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
-    """Delete an ObservedProperty by ID."""
+    """Delete an Observation by ID."""
     if not yes:
-        typer.confirm(f"Delete ObservedProperty {entity_id}?", abort=True)
+        typer.confirm(f"Delete Observation {entity_id}?", abort=True)
     cli_ctx = get_cli_context(ctx)
     try:
         cli_ctx.client.delete(ENTITY_SET, entity_id)
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"ObservedProperty {entity_id} deleted.")
+    print_success(f"Observation {entity_id} deleted.")

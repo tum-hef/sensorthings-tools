@@ -7,8 +7,8 @@ from typing import Any
 
 import typer
 
-from stapy.cli.context import CLIContext
-from stapy.models.query_params import QueryParams
+from statools.cli.context import CLIContext
+from statools.models.query_params import QueryParams
 
 
 def get_cli_context(ctx: typer.Context) -> CLIContext:
@@ -25,13 +25,15 @@ def load_payload(data: str | None, file: Path | None) -> dict[str, Any]:
     if data is None and file is None:
         raise typer.BadParameter("Provide either --data or --file.")
     if data is not None and file is not None:
-        raise typer.BadParameter("Provide only one of --data or --file, not both.")
+        raise typer.BadParameter(
+            "Provide only one of --data or --file, not both.")
 
     if data is not None:
         raw = data
     else:
         try:
-            raw = Path(file).read_text(encoding="utf-8")  # type: ignore[arg-type]
+            # type: ignore[arg-type]
+            raw = Path(file).read_text(encoding="utf-8")
         except OSError as exc:
             raise typer.BadParameter(f"Cannot read file: {exc}") from exc
 
@@ -49,9 +51,10 @@ def make_query_params(
     skip: int | None = None,
     count: bool | None = None,
     orderby: str | None = None,
+    result_format: str | None = None,
 ) -> QueryParams | None:
     """Build a QueryParams object; returns None when no option is set."""
-    if all(v is None for v in (filter, select, expand, top, skip, count, orderby)):
+    if all(v is None for v in (filter, select, expand, top, skip, count, orderby, result_format)):
         return None
     return QueryParams(
         filter=filter,
@@ -61,4 +64,5 @@ def make_query_params(
         skip=skip,
         count=count,
         orderby=orderby,
+        result_format=result_format,
     )

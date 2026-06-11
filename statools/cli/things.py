@@ -5,19 +5,18 @@ from typing import Annotated, Optional
 
 import typer
 
-from stapy.cli._shared import get_cli_context, load_payload, make_query_params
-from stapy.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from stapy.client.entity_sets import EntitySet
-from stapy.client.exceptions import STAClientError
+from statools.cli._shared import get_cli_context, load_payload, make_query_params
+from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from statools.client.entity_sets import EntitySet
+from statools.client.exceptions import STAClientError
 
-ENTITY_SET = EntitySet.DATASTREAMS.value
+ENTITY_SET = EntitySet.THINGS.value
 
-datastreams_app = typer.Typer(
-    name="datastream", help="Manage Datastream entities.")
+things_app = typer.Typer(name="thing", help="Manage Thing entities.")
 
 
-@datastreams_app.command("list")
-def list_datastreams(
+@things_app.command("list")
+def list_things(
     ctx: typer.Context,
     filter: Annotated[Optional[str], typer.Option(
         "--filter", "-f", help="OData $filter expression")] = None,
@@ -33,15 +32,17 @@ def list_datastreams(
         "--count/--no-count", help="Request count")] = None,
     orderby: Annotated[Optional[str], typer.Option(
         "--orderby", help="OData $orderby")] = None,
+    result_format: Annotated[Optional[str], typer.Option(
+        "--result-format", help="OData $resultFormat (e.g. GeoJSON, CSV, DataArray)")] = None,
     output: Annotated[Optional[Path], typer.Option(
         "--output", "-o", help="Write results to file (csv or json)")] = None,
     fmt: Annotated[OutputFormat, typer.Option(
         "--format", help="Output file format")] = OutputFormat.json,
 ) -> None:
-    """List Datastreams."""
+    """List Things."""
     cli_ctx = get_cli_context(ctx)
     params = make_query_params(
-        filter, select, expand, top, skip, count, orderby)
+        filter, select, expand, top, skip, count, orderby, result_format)
     try:
         entities = cli_ctx.client.list(ENTITY_SET, params)
     except STAClientError as exc:
@@ -54,14 +55,14 @@ def list_datastreams(
         print_entity_table(entities, ENTITY_SET)
 
 
-@datastreams_app.command("get")
-def get_datastream(
+@things_app.command("get")
+def get_thing(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Thing @iot.id")],
     expand: Annotated[Optional[str], typer.Option(
         "--expand", "-e", help="OData $expand")] = None,
 ) -> None:
-    """Get a single Datastream by ID."""
+    """Get a single Thing by ID."""
     cli_ctx = get_cli_context(ctx)
     params = {"$expand": expand} if expand else None
     try:
@@ -69,18 +70,18 @@ def get_datastream(
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_entity(entity, title=f"Datastream ({entity_id})")
+    print_entity(entity, title=f"Thing ({entity_id})")
 
 
-@datastreams_app.command("create")
-def create_datastream(
+@things_app.command("create")
+def create_thing(
     ctx: typer.Context,
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Create a new Datastream."""
+    """Create a new Thing."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -88,24 +89,24 @@ def create_datastream(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Datastream created (id={entity.get('@iot.id', '?')})")
-    print_entity(entity, title="Created Datastream")
+    print_success(f"Thing created (id={entity.get('@iot.id', '?')})")
+    print_entity(entity, title="Created Thing")
 
 
-@datastreams_app.command("delete")
-def delete_datastream(
+@things_app.command("delete")
+def delete_thing(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Thing @iot.id")],
     yes: Annotated[bool, typer.Option(
         "--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
-    """Delete a Datastream by ID."""
+    """Delete a Thing by ID."""
     if not yes:
-        typer.confirm(f"Delete Datastream {entity_id}?", abort=True)
+        typer.confirm(f"Delete Thing {entity_id}?", abort=True)
     cli_ctx = get_cli_context(ctx)
     try:
         cli_ctx.client.delete(ENTITY_SET, entity_id)
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Datastream {entity_id} deleted.")
+    print_success(f"Thing {entity_id} deleted.")

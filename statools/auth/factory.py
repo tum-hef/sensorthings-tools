@@ -7,7 +7,7 @@ from .basic import BasicAuthProvider
 from .keycloak import KeycloakPasswordAuth
 
 if TYPE_CHECKING:
-    from stapy.config import Settings
+    from statools.config import Settings
 
 
 def create_auth(settings: "Settings") -> AuthProvider | None:

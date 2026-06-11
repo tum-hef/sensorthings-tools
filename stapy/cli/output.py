@@ -29,8 +29,14 @@ def write_output(entities: list[dict[str, Any]], path: Path, fmt: OutputFormat) 
     cell stays a scalar.
     """
     if fmt == OutputFormat.json:
+        # Wrap GeoJSON Feature objects in a FeatureCollection so the output
+        # is valid GeoJSON rather than a bare array.
+        if entities and entities[0].get("type") == "Feature":
+            payload: Any = {"type": "FeatureCollection", "features": entities}
+        else:
+            payload = entities
         path.write_text(
-            json.dumps(entities, indent=2, ensure_ascii=False),
+            json.dumps(payload, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
     else:  # csv

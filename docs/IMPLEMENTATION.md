@@ -1,13 +1,13 @@
-# stapy — Implementation Reference
+# statools — Implementation Reference
 
-`stapy` is a Python package that provides both a **CLI client** and an importable **library** for the [OGC SensorThings API (STA)](https://www.ogc.org/standards/sensorthings). It is built on top of Typer, Rich, Pydantic v2, and `requests`.
+`statools` is a Python package that provides both a **CLI client** and an importable **library** for the [OGC SensorThings API (STA)](https://www.ogc.org/standards/sensorthings). It is built on top of Typer, Rich, Pydantic v2, and `requests`.
 
 ---
 
 ## Package Layout
 
 ```
-stapy/
+statools/
 ├── __init__.py
 ├── config.py                  # Pydantic-Settings config (env / .env)
 ├── logger.py                  # Rotating-file + stderr logger factory
@@ -68,7 +68,7 @@ Requires **Python ≥ 3.11** and setuptools ≥ 68 (build backend: `setuptools.b
 
 ---
 
-## Configuration (`stapy/config.py`)
+## Configuration (`statools/config.py`)
 
 Settings are managed via `pydantic-settings`. Values can be provided in any of:
 - environment variables
@@ -99,7 +99,7 @@ STA_PASSWORD=secret
 
 ---
 
-## Auth Providers (`stapy/auth/`)
+## Auth Providers (`statools/auth/`)
 
 All providers implement the `AuthProvider` ABC (`base.py`):
 
@@ -125,7 +125,7 @@ Returns the correct provider (or `None` for `auth_type="none"`) based on `settin
 
 ---
 
-## HTTP Client (`stapy/client/`)
+## HTTP Client (`statools/client/`)
 
 ### `EntitySet` enum
 
@@ -174,7 +174,7 @@ When `params.top` is set, `list()` passes it as `max_results` to `_paginate()`. 
 
 ---
 
-## OData Query Params (`stapy/models/query_params.py`)
+## OData Query Params (`statools/models/query_params.py`)
 
 ```python
 class QueryParams(BaseModel):
@@ -191,15 +191,15 @@ class QueryParams(BaseModel):
 
 ---
 
-## CLI (`stapy/cli/`)
+## CLI (`statools/cli/`)
 
 ### Entry point
 
 ```
-stapy = "stapy.cli.main:app"
+statools = "statools.cli.main:app"
 ```
 
-Invoked as `stapy [GLOBAL OPTIONS] <entity> <command> [COMMAND OPTIONS]`.
+Invoked as `statools [GLOBAL OPTIONS] <entity> <command> [COMMAND OPTIONS]`.
 
 ### Global options (available on every subcommand)
 
@@ -249,7 +249,7 @@ Every sub-app exposes four commands:
 
 #### `list`
 ```
-stapy thing list [--filter EXPR] [--select FIELDS] [--expand EXPR]
+statools thing list [--filter EXPR] [--select FIELDS] [--expand EXPR]
                  [--top N] [--skip N] [--count/--no-count] [--orderby EXPR]
                  [--output FILE] [--format json|csv]
 ```
@@ -257,19 +257,19 @@ Fetches all entities (with pagination) and renders a Rich table. When `--output`
 
 #### `get <id>`
 ```
-stapy thing get <ID> [--expand EXPR]
+statools thing get <ID> [--expand EXPR]
 ```
 Fetches a single entity and renders it as a syntax-highlighted JSON panel.
 
 #### `create`
 ```
-stapy thing create [--data '{"name": "..."}'] [--file payload.json]
+statools thing create [--data '{"name": "..."}'] [--file payload.json]
 ```
 POSTs a new entity from an inline JSON string or a file.
 
 #### `delete <id>`
 ```
-stapy thing delete <ID> [--yes]
+statools thing delete <ID> [--yes]
 ```
 Deletes an entity. Prompts for confirmation unless `--yes` is passed.
 
@@ -303,32 +303,103 @@ Default table columns per entity type:
 
 ```bash
 # List 5 Things from a public endpoint
-stapy --url https://iot.hamburg.de/v1.1 thing list --top 5
+statools --url https://iot.hamburg.de/v1.1 thing list --top 5
 
 # Get a single Datastream
-stapy --url https://iot.hamburg.de/v1.1 datastream get 42
+statools --url https://iot.hamburg.de/v1.1 datastream get 42
 
 # Filter observations by phenomenon time
-stapy --url https://example.com/v1.1 observation list \
+statools --url https://example.com/v1.1 observation list \
   --filter "phenomenonTime gt 2024-01-01T00:00:00Z"
 
 # Create a Thing from a JSON file (with basic auth)
-stapy --url https://example.com/v1.1 \
+statools --url https://example.com/v1.1 \
       --auth-type basic --username admin --password secret \
       thing create --file new_thing.json
 
 # Delete a Sensor (skip confirmation)
-stapy --url https://example.com/v1.1 sensor delete 7 --yes
+statools --url https://example.com/v1.1 sensor delete 7 --yes
 
 # Use a .env file instead of passing flags every time
 echo "STA_BASE_URL=https://example.com/v1.1" > .env
-stapy thing list
+statools thing list
 
 # Export all Things to JSON
-stapy thing list --output things.json
+statools thing list --output things.json
 
 # Export 100 Observations to CSV
-stapy observation list --top 100 --output observations.csv --format csv
+statools observation list --top 100 --output observations.csv --format csv
+
+# Expand Locations for every Thing (location field contains a GeoJSON geometry)
+statools thing list --expand "Locations"
+
+# Expand only the GeoJSON location geometry (omit other Location fields)
+statools thing list --expand "Locations(\$select=location)"
+
+# Save Things with their Locations to JSON
+statools thing list --expand "Locations(\$select=location)" --output things_locations.json
+```
+
+### Things with Locations (Python client)
+
+```python
+from statools.client.base import STAClient
+from statools.models.query_params import QueryParams
+
+client = STAClient("http://your-server/v1.1")
+
+things = client.list(
+    "Things",
+    params=QueryParams(
+        expand="Locations($select=location)",
+        select="name,description,@iot.id",
+    )
+)
+
+# Each thing has a "Locations" list; the "location" field is a GeoJSON geometry.
+for thing in things:
+    for loc in thing.get("Locations", []):
+        print(thing["name"], loc["location"])
+        # e.g. {'type': 'Point', 'coordinates': [13.404, 52.520]}
+```
+
+To request the entire response as a GeoJSON `FeatureCollection` (a FROST-Server
+extension via `$resultFormat=GeoJSON`), use the underlying session directly:
+
+```python
+resp = client._session.get(
+    client._url("Things"),
+    params={
+        "$expand": "Locations($select=location)",
+        "$resultFormat": "GeoJSON",
+    },
+    timeout=30,
+)
+resp.raise_for_status()
+geojson = resp.json()  # proper GeoJSON FeatureCollection
+```
+
+Or extend `QueryParams` to support the parameter natively:
+
+```python
+from statools.models.query_params import QueryParams as _Base
+
+class QueryParamsExt(_Base):
+    result_format: str | None = None
+
+    def to_dict(self):
+        d = super().to_dict()
+        if self.result_format is not None:
+            d["$resultFormat"] = self.result_format
+        return d
+
+things = client.list(
+    "Things",
+    params=QueryParamsExt(
+        expand="Locations($select=location)",
+        result_format="GeoJSON",
+    ),
+)
 ```
 
 ---
