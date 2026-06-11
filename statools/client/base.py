@@ -138,11 +138,26 @@ class STAClient:
         entity_set: str,
         payload: dict[str, Any],
     ) -> dict[str, Any]:
-        """POST a new entity and return the created entity dict."""
+        """POST a new entity and return the created entity dict.
+
+        FROST-Server (and some other STA implementations) return HTTP 201 with
+        an empty body and a ``Location`` header pointing to the new entity.
+        When the response body is empty we follow that header to fetch and
+        return the created entity.
+        """
         url = self._url(entity_set)
         self._logger.debug("POST %s", url)
         resp = self._session.post(url, json=payload, timeout=30)
         self._raise_for_status(resp)
+        if not resp.content:
+            location = resp.headers.get("Location")
+            if location:
+                self._logger.debug(
+                    "Empty 201 body; fetching from Location: %s", location)
+                entity_resp = self._session.get(location, timeout=30)
+                self._raise_for_status(entity_resp)
+                return entity_resp.json()
+            return {}
         return resp.json()
 
     def delete(self, entity_set: str, entity_id: int | str) -> None:

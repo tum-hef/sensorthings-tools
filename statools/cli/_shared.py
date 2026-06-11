@@ -33,7 +33,7 @@ def load_payload(data: str | None, file: Path | None) -> dict[str, Any]:
     else:
         try:
             # type: ignore[arg-type]
-            raw = Path(file).read_text(encoding="utf-8")
+            raw = Path(file).read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise typer.BadParameter(f"Cannot read file: {exc}") from exc
 
