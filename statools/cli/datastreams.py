@@ -94,6 +94,28 @@ def create_datastream(
     print_entity(entity, title="Created Datastream")
 
 
+@datastreams_app.command("patch")
+def patch_datastream(
+    ctx: typer.Context,
+    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
+    data: Annotated[Optional[str], typer.Option(
+        "--data", "-d", help="JSON payload string")] = None,
+    file: Annotated[Optional[Path], typer.Option(
+        "--file", "-F", help="Path to JSON file")] = None,
+) -> None:
+    """Patch (partial update) a Datastream by ID."""
+    cli_ctx = get_cli_context(ctx)
+    try:
+        payload = load_payload(data, file)
+        cli_ctx.client.patch(ENTITY_SET, entity_id, payload)
+    except (typer.BadParameter, STAClientError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(1)
+    print_success(f"Datastream {entity_id} updated.")
+    entity = cli_ctx.client.get(ENTITY_SET, entity_id)
+    print_entity(entity, title=f"Datastream ({entity_id})")
+
+
 @datastreams_app.command("delete")
 def delete_datastream(
     ctx: typer.Context,

@@ -94,6 +94,28 @@ def create_observation(
     print_entity(entity, title="Created Observation")
 
 
+@observations_app.command("patch")
+def patch_observation(
+    ctx: typer.Context,
+    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
+    data: Annotated[Optional[str], typer.Option(
+        "--data", "-d", help="JSON payload string")] = None,
+    file: Annotated[Optional[Path], typer.Option(
+        "--file", "-F", help="Path to JSON file")] = None,
+) -> None:
+    """Patch (partial update) an Observation by ID."""
+    cli_ctx = get_cli_context(ctx)
+    try:
+        payload = load_payload(data, file)
+        cli_ctx.client.patch(ENTITY_SET, entity_id, payload)
+    except (typer.BadParameter, STAClientError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(1)
+    print_success(f"Observation {entity_id} updated.")
+    entity = cli_ctx.client.get(ENTITY_SET, entity_id)
+    print_entity(entity, title=f"Observation ({entity_id})")
+
+
 @observations_app.command("delete")
 def delete_observation(
     ctx: typer.Context,

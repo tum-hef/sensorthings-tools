@@ -245,7 +245,7 @@ Each entity type has its own Typer sub-app registered on the root app:
 | `observed_properties_app` | `observed-property` |
 | `observations_app` | `observation` |
 
-Every sub-app exposes four commands:
+Every sub-app exposes five commands:
 
 #### `list`
 ```
@@ -272,6 +272,12 @@ POSTs a new entity from an inline JSON string or a file.
 statools thing delete <ID> [--yes]
 ```
 Deletes an entity. Prompts for confirmation unless `--yes` is passed.
+
+#### `patch <id>`
+```
+statools thing patch <ID> [--data '{"name": "..."}'] [--file payload.json]
+```
+Sends a PATCH (partial update) for an entity. Only the provided fields are updated. Accepts an inline JSON string (`--data`) or a file path (`--file`). Displays the updated entity on success.
 
 ### Rich output (`cli/output.py`)
 

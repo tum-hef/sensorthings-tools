@@ -93,6 +93,28 @@ def create_thing(
     print_entity(entity, title="Created Thing")
 
 
+@things_app.command("patch")
+def patch_thing(
+    ctx: typer.Context,
+    entity_id: Annotated[str, typer.Argument(help="Thing @iot.id")],
+    data: Annotated[Optional[str], typer.Option(
+        "--data", "-d", help="JSON payload string")] = None,
+    file: Annotated[Optional[Path], typer.Option(
+        "--file", "-F", help="Path to JSON file")] = None,
+) -> None:
+    """Patch (partial update) a Thing by ID."""
+    cli_ctx = get_cli_context(ctx)
+    try:
+        payload = load_payload(data, file)
+        cli_ctx.client.patch(ENTITY_SET, entity_id, payload)
+    except (typer.BadParameter, STAClientError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(1)
+    print_success(f"Thing {entity_id} updated.")
+    entity = cli_ctx.client.get(ENTITY_SET, entity_id)
+    print_entity(entity, title=f"Thing ({entity_id})")
+
+
 @things_app.command("delete")
 def delete_thing(
     ctx: typer.Context,

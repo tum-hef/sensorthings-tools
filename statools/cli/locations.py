@@ -93,6 +93,28 @@ def create_location(
     print_entity(entity, title="Created Location")
 
 
+@locations_app.command("patch")
+def patch_location(
+    ctx: typer.Context,
+    entity_id: Annotated[str, typer.Argument(help="Location @iot.id")],
+    data: Annotated[Optional[str], typer.Option(
+        "--data", "-d", help="JSON payload string")] = None,
+    file: Annotated[Optional[Path], typer.Option(
+        "--file", "-F", help="Path to JSON file")] = None,
+) -> None:
+    """Patch (partial update) a Location by ID."""
+    cli_ctx = get_cli_context(ctx)
+    try:
+        payload = load_payload(data, file)
+        cli_ctx.client.patch(ENTITY_SET, entity_id, payload)
+    except (typer.BadParameter, STAClientError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(1)
+    print_success(f"Location {entity_id} updated.")
+    entity = cli_ctx.client.get(ENTITY_SET, entity_id)
+    print_entity(entity, title=f"Location ({entity_id})")
+
+
 @locations_app.command("delete")
 def delete_location(
     ctx: typer.Context,
