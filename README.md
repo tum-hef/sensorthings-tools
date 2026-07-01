@@ -1,6 +1,6 @@
 # sensorthingsapi-utils
 
-A Python CLI client and library (`stapy`) for the [OGC SensorThings API](https://www.ogc.org/standard/sensorthings/).
+A Python CLI client and library (`statools`) for the [OGC SensorThings API](https://www.ogc.org/standard/sensorthings/).
 
 ## Features
 
@@ -60,38 +60,38 @@ STA_KEYCLOAK_CLIENT_SECRET=abc123
 
 ```bash
 # Show help
-stapy --help
-stapy thing --help
+statools --help
+statools thing --help
 
 # List Things (Rich table)
-stapy thing list
+statools thing list
 
 # List with OData filters and a hard result limit
-stapy thing list --filter "name eq 'Station A'" --top 10
+statools thing list --filter "name eq 'Station A'" --top 10
 
 # Export to JSON
-stapy thing list --output things.json
+statools thing list --output things.json
 
 # Export to CSV
-stapy observation list --top 500 --output observations.csv --format csv
+statools observation list --top 500 --output observations.csv --format csv
 
 # Get a single entity
-stapy datastream get 42
+statools datastream get 42
 
 # Create from inline JSON
-stapy thing create --data '{"name": "My Thing", "description": "test"}'
+statools thing create --data '{"name": "My Thing", "description": "test"}'
 
 # Create from a file
-stapy sensor create --file sensor.json
+statools sensor create --file sensor.json
 
 # Delete (with confirmation prompt)
-stapy thing delete 7
+statools thing delete 7
 
 # Delete without prompt
-stapy thing delete 7 --yes
+statools thing delete 7 --yes
 
 # Override URL and auth inline
-stapy --url https://other.host/v1.1 --auth-type basic \
+statools --url https://other.host/v1.1 --auth-type basic \
       --username admin --password secret \
       thing list --top 5
 ```
@@ -112,7 +112,7 @@ Entity prefixes: `thing`, `location`, `datastream`, `sensor`, `observed-property
 ## Project layout
 
 ```
-stapy/
+statools/
 ├── auth/          # Auth providers (none, basic, keycloak)
 ├── cli/           # Typer CLI commands, Rich output, shared helpers
 ├── client/        # STAClient HTTP client with pagination

@@ -16,7 +16,7 @@ from statools.cli.things import things_app
 from statools.client.exceptions import STAClientError
 
 app = typer.Typer(
-    name="stapy",
+    name="statools",
     help="OGC SensorThings API CLI client.",
     no_args_is_help=True,
 )
