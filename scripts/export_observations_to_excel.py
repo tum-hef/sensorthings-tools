@@ -4,15 +4,23 @@ Output (in --out-dir, default ``data/``):
 
 * ``<Thing name>.xlsx`` – one workbook per Thing, with
     - an ``Index`` sheet mapping sheet names to full Datastream names, and
-    - one sheet per Datastream with columns: Timestamp, ObservedProperty, Value
+    - one sheet per Datastream with columns:
+      Timestamp (UTC), Timestamp (CET/CEST), Time zone, ObservedProperty, Value
 * ``all_observations.xlsx`` – master workbook with columns:
-    Thing, Datastream, ObservedProperty, Timestamp, Value
-  Excel sheets are limited to 1,048,576 rows, so the master data is split
-  across "All observations", "All observations (2)", ... as needed.
+    Thing, Datastream, ObservedProperty, Timestamp (UTC),
+    Timestamp (CET/CEST), Time zone, Value
+  with one sheet per device type (Thing name minus its trailing number, e.g.
+  "Soil probes", "Weather Stations"). Excel sheets are limited to 1,048,576
+  rows, so a device type that does not fit is split at Thing boundaries into
+  sheets named after the Thing number range they hold
+  (e.g. "Weather Stations 1-13", "Weather Stations 14-18").
 
-Timestamps are the Observation ``phenomenonTime`` converted to UTC (the start
-instant is used for interval times). String results that look numeric are
-converted to numbers.
+Timestamps come from the Observation ``phenomenonTime`` (the start instant is
+used for interval times). "Timestamp (CET/CEST)" is the Europe/Berlin wall
+clock time, which follows the daylight-saving switches; the "Time zone" column
+says whether CET (UTC+1) or CEST (UTC+2) applied, which disambiguates the
+repeated hour when clocks go back in October. String results that look
+numeric are converted to numbers.
 
 Configuration is read from the project .env file or environment variables
 (STA_BASE_URL, STA_AUTH_TYPE, ...).
@@ -35,6 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import requests
 from openpyxl import Workbook
@@ -51,6 +60,8 @@ EXCEL_MAX_ROWS = 1_048_576
 SHEET_NAME_MAX = 31
 INVALID_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 INVALID_FILE_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+LOCAL_TZ = ZoneInfo("Europe/Berlin")
+TS_HEADERS = ["Timestamp (UTC)", "Timestamp (CET/CEST)", "Time zone"]
 ABBREVIATIONS = [
     ("temperature", "temp"),
     ("volumetric", "vol"),
@@ -109,18 +120,28 @@ class Fetcher:
 # ── Value conversion ──────────────────────────────────────────────────────────
 
 
-def parse_time(value: str | None) -> datetime | str | None:
-    """Convert an ISO 8601 instant (or interval start) to a naive UTC datetime."""
+def parse_time(value: str | None) -> tuple[Any, Any, str | None]:
+    """Convert an ISO 8601 instant (or interval start) to
+    (naive UTC datetime, naive CET/CEST datetime, "CET" | "CEST").
+
+    Excel cannot store time zones, so both datetimes are written as naive
+    wall-clock values. Unparseable values are passed through as text.
+    """
     if not value:
-        return None
+        return None, None, None
     start = value.split("/", 1)[0]
     try:
         dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
     except ValueError:
-        return value
-    if dt.tzinfo is not None:
-        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
-    return dt
+        return value, None, None
+    if dt.tzinfo is None:  # STA times should carry an offset; assume UTC if not
+        dt = dt.replace(tzinfo=timezone.utc)
+    local = dt.astimezone(LOCAL_TZ)
+    return (
+        dt.astimezone(timezone.utc).replace(tzinfo=None),
+        local.replace(tzinfo=None),
+        local.tzname(),
+    )
 
 
 def convert_result(value: Any) -> Any:
@@ -168,7 +189,33 @@ def short_datastream_name(ds_name: str, thing_name: str) -> str:
     return ds_name[len(prefix):] if ds_name.startswith(prefix) else ds_name
 
 
+THING_NUMBER = re.compile(r"^(.*?)[\s_-]*(\d+)$")
+
+
+def device_type(thing_name: str) -> tuple[str, int | None]:
+    """Split "Weather Station 12" into ("Weather Station", 12)."""
+    m = THING_NUMBER.match(thing_name.strip())
+    if m and m.group(1):
+        return m.group(1), int(m.group(2))
+    return thing_name.strip(), None
+
+
 # ── Sheet writer with row-limit rollover ──────────────────────────────────────
+
+
+def new_sheet(wb: Workbook, title: str, header: list[str], widths: list[int]):
+    """Create a write-only sheet with a bold, frozen header row and column widths."""
+    ws = wb.create_sheet(title=title)
+    for i, w in enumerate(widths):
+        ws.column_dimensions[chr(ord("A") + i)].width = w
+    ws.freeze_panes = "A2"
+    cells = []
+    for h in header:
+        c = WriteOnlyCell(ws, value=h)
+        c.font = Font(bold=True)
+        cells.append(c)
+    ws.append(cells)
+    return ws
 
 
 class RollingSheet:
@@ -186,17 +233,7 @@ class RollingSheet:
         self.part += 1
         base = self.base_title if self.part == 1 else f"{self.base_title[:SHEET_NAME_MAX - 5]} ({self.part})"
         title = sheet_title(base, self.used)
-        ws = self.wb.create_sheet(title=title)
-        for i, w in enumerate(self.widths):
-            ws.column_dimensions[chr(ord("A") + i)].width = w
-        ws.freeze_panes = "A2"
-        header = []
-        for h in self.header:
-            c = WriteOnlyCell(ws, value=h)
-            c.font = Font(bold=True)
-            header.append(c)
-        ws.append(header)
-        self.ws = ws
+        self.ws = new_sheet(self.wb, title, self.header, self.widths)
         self.rows_in_sheet = 1
         self.titles.append(title)
 
@@ -205,6 +242,66 @@ class RollingSheet:
             self._new_sheet()
         self.ws.append(row)
         self.rows_in_sheet += 1
+
+
+class MasterWriter:
+    """Master workbook with one sheet per device type.
+
+    Rows are added one whole Thing at a time. When a Thing would push the
+    current sheet past Excel's row limit, a new sheet for the same device type
+    is started, so a Thing is never split across sheets (unless it alone
+    exceeds a sheet). Sheet titles are assigned in :meth:`finalize`, once the
+    Thing number range in each sheet is known.
+    """
+
+    HEADER = ["Thing", "Datastream", "ObservedProperty", *TS_HEADERS, "Value"]
+    WIDTHS = [22, 60, 40, 22, 22, 10, 14]
+
+    def __init__(self) -> None:
+        self.wb = Workbook(write_only=True)
+        self.sheets: list[dict[str, Any]] = []
+        self.current: dict[str, Any] | None = None
+
+    def _open(self, dtype: str) -> dict[str, Any]:
+        ws = new_sheet(self.wb, f"_sheet{len(self.sheets)}", self.HEADER, self.WIDTHS)
+        self.current = {"type": dtype, "ws": ws, "rows": 1, "numbers": []}
+        self.sheets.append(self.current)
+        return self.current
+
+    def add_thing(self, dtype: str, number: int | None, rows: list[list[Any]]) -> None:
+        cur = self.current
+        if (cur is None or cur["type"] != dtype
+                or (cur["numbers"] and cur["rows"] + len(rows) > EXCEL_MAX_ROWS)):
+            cur = self._open(dtype)
+        cur["numbers"].append(number)
+        for row in rows:
+            if cur["rows"] >= EXCEL_MAX_ROWS:  # single Thing larger than a sheet
+                cur = self._open(dtype)
+                cur["numbers"].append(number)
+            cur["ws"].append(row)
+            cur["rows"] += 1
+
+    def finalize(self) -> list[tuple[str, int]]:
+        """Assign final sheet titles; return [(title, data rows)]."""
+        sheets_per_type: dict[str, int] = {}
+        for s in self.sheets:
+            sheets_per_type[s["type"]] = sheets_per_type.get(s["type"], 0) + 1
+        used: set[str] = set()
+        result = []
+        for s in self.sheets:
+            nums = [n for n in s["numbers"] if n is not None]
+            name = f"{s['type']}s" if nums else s["type"]
+            if sheets_per_type[s["type"]] > 1 and nums:
+                lo, hi = min(nums), max(nums)
+                name = f"{name} {lo}" if lo == hi else f"{name} {lo}-{hi}"
+            s["ws"].title = sheet_title(name, used)
+            result.append((s["ws"].title, s["rows"] - 1))
+        return result
+
+    def save(self, path: Path) -> list[tuple[str, int]]:
+        result = self.finalize()
+        self.wb.save(path)
+        return result
 
 
 # ── Main export ───────────────────────────────────────────────────────────────
@@ -229,7 +326,7 @@ def load_datastreams(fetcher: Fetcher) -> "OrderedDict[int, dict[str, Any]]":
     return OrderedDict(sorted(things.items()))
 
 
-def observations(fetcher: Fetcher, ds_id: int, page_size: int) -> Iterator[tuple[Any, Any]]:
+def observations(fetcher: Fetcher, ds_id: int, page_size: int) -> Iterator[tuple[tuple[Any, Any, str | None], Any]]:
     params = {
         "$select": "phenomenonTime,result",
         "$orderby": "phenomenonTime asc,id asc",
@@ -266,17 +363,22 @@ def main() -> int:
     n_ds = sum(len(t["datastreams"]) for t in things.values())
     print(f"Found {len(things)} Things, {n_ds} Datastreams")
 
-    master_wb = Workbook(write_only=True)
-    master = RollingSheet(
-        master_wb, "All observations",
-        ["Thing", "Datastream", "ObservedProperty", "Timestamp", "Value"],
-        [22, 60, 40, 22, 14], set(),
+    # Group Things by device type (in order of first appearance), then by number.
+    type_order: dict[str, int] = {}
+    for thing in things.values():
+        thing["type"], thing["number"] = device_type(thing["name"])
+        type_order.setdefault(thing["type"], len(type_order))
+    ordered = sorted(
+        things.items(),
+        key=lambda kv: (type_order[kv[1]["type"]],
+                        kv[1]["number"] if kv[1]["number"] is not None else -1, kv[0]),
     )
 
+    master = MasterWriter()
     total = 0
     t0 = time.time()
     used_files: set[str] = set()
-    for i, (tid, thing) in enumerate(things.items(), 1):
+    for i, (tid, thing) in enumerate(ordered, 1):
         thing_name = thing["name"]
         fname = safe_filename(thing_name)
         if fname.lower() in used_files:
@@ -285,48 +387,43 @@ def main() -> int:
 
         wb = Workbook(write_only=True)
         used_titles: set[str] = {"index"}
-        index_ws = wb.create_sheet("Index")
-        for col, w in zip("ABCDE", [32, 60, 40, 18, 14]):
-            index_ws.column_dimensions[col].width = w
-        index_ws.freeze_panes = "A2"
-        header = []
-        for h in ["Sheet", "Datastream", "ObservedProperty", "Unit", "Observations"]:
-            c = WriteOnlyCell(index_ws, value=h)
-            c.font = Font(bold=True)
-            header.append(c)
-        index_ws.append(header)
+        index_ws = new_sheet(wb, "Index",
+                             ["Sheet", "Datastream", "ObservedProperty", "Unit", "Observations"],
+                             [32, 60, 40, 18, 14])
         index_rows: list[list[Any]] = []
+        master_rows: list[list[Any]] = []
 
-        thing_count = 0
         for ds in thing["datastreams"]:
             ds_name = ds["name"]
             op_name = (ds.get("ObservedProperty") or {}).get("name", "")
-            unit = (ds.get("unitOfMeasurement") or {}).get("symbol") or \
-                   (ds.get("unitOfMeasurement") or {}).get("name") or ""
+            uom = ds.get("unitOfMeasurement") or {}
+            unit = uom.get("symbol") or uom.get("name") or ""
             sheet = RollingSheet(
                 wb, short_datastream_name(ds_name, thing_name),
-                ["Timestamp", "ObservedProperty", "Value"], [22, 40, 14], used_titles,
+                [*TS_HEADERS, "ObservedProperty", "Value"], [22, 22, 10, 40, 14], used_titles,
             )
             n = 0
-            for ts, value in observations(fetcher, ds["@iot.id"], args.page_size):
-                sheet.append([ts, op_name, value])
-                master.append([thing_name, ds_name, op_name, ts, value])
+            for (utc, local, tzname), value in observations(fetcher, ds["@iot.id"], args.page_size):
+                sheet.append([utc, local, tzname, op_name, value])
+                master_rows.append([thing_name, ds_name, op_name, utc, local, tzname, value])
                 n += 1
-            thing_count += n
             index_rows.append([", ".join(sheet.titles), ds_name, op_name, unit, n])
 
         for row in index_rows:
             index_ws.append(row)
         path = out_dir / f"{fname}.xlsx"
         wb.save(path)
-        total += thing_count
+        master.add_thing(thing["type"], thing["number"], master_rows)
+        total += len(master_rows)
         print(f"[{i}/{len(things)}] {thing_name}: {len(thing['datastreams'])} datastreams, "
-              f"{thing_count:,} observations -> {path.name}  ({time.time() - t0:.0f}s)")
+              f"{len(master_rows):,} observations -> {path.name}  ({time.time() - t0:.0f}s)")
 
     master_path = out_dir / "all_observations.xlsx"
     print(f"Writing master workbook ({total:,} rows) ...")
-    master_wb.save(master_path)
-    print(f"Done: {total:,} observations, master sheets: {master.titles} ({time.time() - t0:.0f}s)")
+    sheets = master.save(master_path)
+    for title, rows in sheets:
+        print(f"  master sheet '{title}': {rows:,} rows")
+    print(f"Done: {total:,} observations ({time.time() - t0:.0f}s)")
     return 0
 
 
