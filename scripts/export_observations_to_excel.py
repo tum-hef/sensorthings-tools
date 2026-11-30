@@ -9,10 +9,10 @@ Output (in --out-dir, default ``data/``):
 * ``all_observations.xlsx`` – master workbook with columns:
     Thing, Datastream, ObservedProperty, Timestamp (UTC),
     Timestamp (CET/CEST), Time zone, Value
-  with one sheet per device type (Thing name minus its trailing number, e.g.
+  with one sheet per device type (Thing name minus its trailing number or serial, e.g.
   "Soil probes", "Weather Stations"). Excel sheets are limited to 1,048,576
   rows, so a device type that does not fit is split at Thing boundaries into
-  sheets named after the Thing number range they hold
+  sheets named after the Thing number/serial range they hold
   (e.g. "Weather Stations 1-13", "Weather Stations 14-18").
 
 Timestamps come from the Observation ``phenomenonTime`` (the start instant is
@@ -189,15 +189,27 @@ def short_datastream_name(ds_name: str, thing_name: str) -> str:
     return ds_name[len(prefix):] if ds_name.startswith(prefix) else ds_name
 
 
-THING_NUMBER = re.compile(r"^(.*?)[\s_-]*(\d+)$")
+# Trailing identifier: a separated token of hex digits containing at least one
+# decimal digit (e.g. "12", "0390B5AD"), or decimal digits glued to the name.
+THING_NUMBER = re.compile(r"^(.*?)(?:[\s_-]+([0-9A-Fa-f]*\d[0-9A-Fa-f]*)|(\d+))$")
 
 
-def device_type(thing_name: str) -> tuple[str, int | None]:
-    """Split "Weather Station 12" into ("Weather Station", 12)."""
+def device_type(thing_name: str) -> tuple[str, str | None]:
+    """Split "Weather Station 12" into ("Weather Station", "12") and
+    "Soil Sensor 0390B5AD" into ("Soil Sensor", "0390B5AD")."""
     m = THING_NUMBER.match(thing_name.strip())
     if m and m.group(1):
-        return m.group(1), int(m.group(2))
+        return m.group(1), m.group(2) or m.group(3)
     return thing_name.strip(), None
+
+
+def ident_sort_key(ident: str | None) -> tuple[int, int, str]:
+    """Sort decimal identifiers numerically, others (hex serials) as text."""
+    if ident is None:
+        return (0, 0, "")
+    if ident.isdigit():
+        return (1, int(ident), "")
+    return (2, 0, ident.upper())
 
 
 # ── Sheet writer with row-limit rollover ──────────────────────────────────────
@@ -268,7 +280,7 @@ class MasterWriter:
         self.sheets.append(self.current)
         return self.current
 
-    def add_thing(self, dtype: str, number: int | None, rows: list[list[Any]]) -> None:
+    def add_thing(self, dtype: str, number: str | None, rows: list[list[Any]]) -> None:
         cur = self.current
         if (cur is None or cur["type"] != dtype
                 or (cur["numbers"] and cur["rows"] + len(rows) > EXCEL_MAX_ROWS)):
@@ -292,7 +304,7 @@ class MasterWriter:
             nums = [n for n in s["numbers"] if n is not None]
             name = f"{s['type']}s" if nums else s["type"]
             if sheets_per_type[s["type"]] > 1 and nums:
-                lo, hi = min(nums), max(nums)
+                lo, hi = min(nums, key=ident_sort_key), max(nums, key=ident_sort_key)
                 name = f"{name} {lo}" if lo == hi else f"{name} {lo}-{hi}"
             s["ws"].title = sheet_title(name, used)
             result.append((s["ws"].title, s["rows"] - 1))
@@ -370,8 +382,7 @@ def main() -> int:
         type_order.setdefault(thing["type"], len(type_order))
     ordered = sorted(
         things.items(),
-        key=lambda kv: (type_order[kv[1]["type"]],
-                        kv[1]["number"] if kv[1]["number"] is not None else -1, kv[0]),
+        key=lambda kv: (type_order[kv[1]["type"]], ident_sort_key(kv[1]["number"]), kv[0]),
     )
 
     master = MasterWriter()
