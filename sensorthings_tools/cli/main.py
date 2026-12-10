@@ -5,6 +5,7 @@ from typing import Annotated, Optional
 import typer
 from rich.console import Console
 
+from sensorthings_tools.cli.batch import run_batch
 from sensorthings_tools.cli.context import build_context
 from sensorthings_tools.cli.datastreams import datastreams_app
 from sensorthings_tools.cli.locations import locations_app
@@ -27,6 +28,7 @@ app.add_typer(datastreams_app)
 app.add_typer(sensors_app)
 app.add_typer(observed_properties_app)
 app.add_typer(observations_app)
+app.command("batch")(run_batch)
 
 console = Console()
 

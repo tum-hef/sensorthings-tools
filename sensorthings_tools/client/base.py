@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import builtins
 import logging
 from collections.abc import Iterator
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
 from sensorthings_tools.auth.base import AuthProvider
+from sensorthings_tools.models.batch import BatchResult
 from sensorthings_tools.models.query_params import QueryParams
 
+from .batch import Batch
 from .exceptions import STAAuthError, STAClientError, STANotFoundError
 
 
@@ -178,3 +182,51 @@ class STAClient:
         self._logger.debug("PATCH %s", url)
         resp = self._session.patch(url, json=payload, timeout=30)
         self._raise_for_status(resp)
+
+    def batch(self, batch: Batch, timeout: float = 300) -> builtins.list[BatchResult]:
+        """Send *batch* in a single call and return one result per request.
+
+        A failing request does not raise: check ``ok`` on each result. Raises
+        STAClientError if the batch as a whole could not be processed, and
+        ValueError if it is invalid.
+        """
+        batch.validate()
+        url = self._url("$batch")
+        self._logger.debug("BATCH %s requests=%d", url, len(batch.requests))
+        try:
+            # Following a redirect would turn the POST into a GET, and take
+            # whatever page it leads to as the answer.
+            resp = self._session.post(
+                url, json=batch.to_dict(), timeout=timeout, allow_redirects=False)
+        except requests.ConnectTimeout as exc:
+            raise STAClientError(f"Could not connect to {url}") from exc
+        except requests.Timeout as exc:
+            raise STAClientError(
+                f"No answer within {timeout:g} seconds. The server may still "
+                "apply the batch; check before sending it again."
+            ) from exc
+        except requests.RequestException as exc:
+            raise STAClientError(f"Batch request failed: {exc}") from exc
+
+        if resp.is_redirect:
+            target = urlsplit(resp.headers["Location"])
+            raise STAClientError(
+                f"The server redirected the batch to {target.scheme}://{target.netloc}"
+                f"{target.path}. It may require a login, or a different base URL.",
+                status_code=resp.status_code,
+            )
+        if resp.status_code in (404, 405, 415, 501):
+            raise STAClientError(
+                f"The server does not seem to support JSON batch requests "
+                f"(HTTP {resp.status_code} from {url}).",
+                status_code=resp.status_code,
+            )
+        self._raise_for_status(resp)
+
+        try:
+            return batch.match(resp.json()["responses"])
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise STAClientError(
+                "The server sent an unreadable answer. Some requests may have "
+                "been applied; check before sending the batch again."
+            ) from exc

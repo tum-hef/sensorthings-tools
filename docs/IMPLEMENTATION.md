@@ -14,6 +14,7 @@ sensorthings_tools/
 │
 ├── models/                    # Pydantic data models
 │   ├── query_params.py        # OData query option wrapper
+│   ├── batch.py               # BatchRequest, BatchResult
 │   ├── thing.py
 │   ├── location.py
 │   ├── datastream.py
@@ -30,6 +31,7 @@ sensorthings_tools/
 ├── client/                    # HTTP client
 │   ├── entity_sets.py         # EntitySet enum
 │   ├── exceptions.py          # Typed exceptions
+│   ├── batch.py               # Batch builder
 │   └── base.py                # STAClient
 │
 └── cli/                       # Typer CLI
@@ -37,6 +39,7 @@ sensorthings_tools/
     ├── context.py             # CLIContext dataclass + build_context()
     ├── output.py              # Rich rendering helpers
     ├── _shared.py             # Shared helpers (payload loader, query builder)
+    ├── batch.py               # batch command
     ├── things.py
     ├── locations.py
     ├── datastreams.py
@@ -161,6 +164,7 @@ STAClient(base_url, auth=None, logger=None)
 | `create(entity_set, payload)` | POST a new entity; returns the created entity dict |
 | `delete(entity_set, id)` | DELETE an entity by `@iot.id` |
 | `patch(entity_set, id, payload)` | PATCH (partial update) an entity |
+| `batch(batch, timeout)` | Send a `Batch` in one call; returns a `BatchResult` per request |
 
 #### Pagination (`_paginate`)
 
@@ -171,6 +175,25 @@ STAClient(base_url, auth=None, logger=None)
 4. Yields entity dicts across all pages as a flat stream, stopping early when `max_results` is reached.
 
 When `params.top` is set, `list()` passes it as `max_results` to `_paginate()`. This enforces the limit **client-side**, so `--top N` always returns at most N results even if the server ignores `$top` or uses a larger page size.
+
+---
+
+#### Batch requests (`client/batch.py`, `models/batch.py`)
+
+`batch()` POSTs a `Batch` to `$batch`, following FROST-Server's [JSON batch extension](https://fraunhoferiosb.github.io/FROST-Server/extensions/JsonBatchRequest.html). Failing requests do not raise; check `BatchResult.ok`. `STAClientError` means the batch as a whole failed.
+
+Some behaviour makes up for things FROST-Server (2.6.0) does not report:
+
+| Server behaviour | What the client does |
+|---|---|
+| When a group fails, the requests before the failure are undone but still report `201` | `Batch.match()` sets `rolled_back`, so `ok` is false |
+| A group whose requests are not adjacent is split into separate transactions | `Batch.validate()` raises `ValueError` |
+| An `if` that refers to an id outside its group is treated as "not found" | `Batch.validate()` raises `ValueError` |
+| An unknown field stops the batch after earlier requests were applied | `BatchRequest` rejects unknown fields |
+| Some failed responses have no `id` | `Batch._align()` falls back to the order of the responses |
+| URLs inside a batch are not percent-decoded | `Batch.get()` sends them as plain text |
+
+Redirects are not followed: a login page would otherwise be taken as the answer.
 
 ---
 
@@ -279,6 +302,12 @@ Deletes an entity. Prompts for confirmation unless `--yes` is passed.
 statools thing patch <ID> [--data '{"name": "..."}'] [--file payload.json]
 ```
 Sends a PATCH (partial update) for an entity. Only the provided fields are updated. Accepts an inline JSON string (`--data`) or a file path (`--file`). Displays the updated entity on success.
+
+### `batch` (`cli/batch.py`)
+```
+statools batch [--data '{"requests": [...]}'] [--file batch.json] [--output FILE] [--yes]
+```
+Sends a JSON batch and shows one row per request. `GET` results are printed unless `--output` is given. Exits with status 1 if any request was not applied, and asks for confirmation if the batch contains deletes.
 
 ### Rich output (`cli/output.py`)
 
