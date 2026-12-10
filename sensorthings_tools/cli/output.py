@@ -118,4 +118,4 @@ def print_error(msg: str) -> None:
 
 
 def print_warning(msg: str) -> None:
-    console.print(f"[bold yellow]Warning:[/bold yellow] {msg}")
+    console.print(f"[bold yellow]⚠ Warning:[/bold yellow] {msg}")
