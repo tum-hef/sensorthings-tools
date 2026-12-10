@@ -47,7 +47,8 @@ sensorthings_tools/
     ├── sensors.py
     ├── observed_properties.py
     ├── observations.py
-    └── observation_import.py  # observation import command
+    ├── observation_import.py  # observation import command
+    └── observation_cleanup.py # observation deduplicate / delete-period / delete-all
 ```
 
 ---
@@ -173,7 +174,7 @@ STAClient(base_url, auth=None, logger=None)
 `list()` delegates to `_paginate()`, which:
 1. Issues the first GET with the OData query params.
 2. Reads `@iot.nextLink` from the response body.
-3. Follows next-links without re-attaching params (they are already encoded in the server-provided URL).
+3. Follows next-links without re-attaching params (they are already encoded in the server-provided URL). Links that lead to another server, because of a wrong service root, are rewritten to the configured one.
 4. Yields entity dicts across all pages as a flat stream, stopping early when `max_results` is reached.
 
 When `params.top` is set, `list()` passes it as `max_results` to `_paginate()`. This enforces the limit **client-side**, so `--top N` always returns at most N results even if the server ignores `$top` or uses a larger page size.
@@ -323,6 +324,16 @@ statools observation import --file FILE --phenomenon-time-column NAME --value-co
 4. If any row has an error, the import stops here. Otherwise the observations are sent in batches of `--batch-size`.
 
 Each batch is one atomicity group, so it is imported fully or not at all. The import stops at the first failure and reports the row to continue from.
+
+### Observation cleanup (`cli/observation_cleanup.py`)
+```
+statools observation deduplicate   [--datastream ID ...] [--keep first|last] [--dry-run] [--yes]
+statools observation delete-period [--datastream ID ...] [--from TIME] [--to TIME] [--timezone TZ] [--dry-run] [--yes]
+statools observation delete-all    [--datastream ID ...] [--dry-run] [--yes]
+```
+Without `--datastream`, they apply to all Datastreams. All three first fetch the ids of the observations to delete, per Datastream. They then show a summary, ask for confirmation, and delete exactly those ids in batches. Observations added in the meantime are not affected.
+
+Deleting is not atomic. If it is interrupted or the server refuses a request, running the command again deletes the rest. FROST-Server's Filtered Delete extension would be faster, but is not available on every server.
 
 ### Rich output (`cli/output.py`)
 

@@ -5,14 +5,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Any, Optional
-from zoneinfo import ZoneInfo
 
 import typer
 from rich.markup import escape
 from rich.progress import track
 from rich.table import Table as RichTable
 
-from sensorthings_tools.cli._shared import get_cli_context
+from sensorthings_tools.cli._shared import (
+    entity_key, fail, fetch_datastreams, get_cli_context, load_timezone)
 from sensorthings_tools.cli.output import console, print_error, print_success, print_warning
 from sensorthings_tools.client.base import STAClient
 from sensorthings_tools.client.batch import Batch
@@ -80,15 +80,12 @@ def import_observations(
     """
     client = get_cli_context(ctx).client
     if (datastream is None) == (datastream_column is None):
-        _fail("Provide either --datastream or --datastream-column.")
-    try:
-        tz = ZoneInfo(tz_name) if tz_name else None
-    except (KeyError, ValueError, OSError):
-        _fail(f"Unknown time zone '{tz_name}'.")
+        fail("Provide either --datastream or --datastream-column.")
+    tz = load_timezone(tz_name)
     if delimiter is not None:
         delimiter = delimiter.replace("\\t", "\t")
         if len(delimiter) != 1:
-            _fail("--delimiter must be a single character.")
+            fail("--delimiter must be a single character.")
 
     import_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     errors: list[str] = []
@@ -111,7 +108,7 @@ def import_observations(
         for number, record in kept:
             stream = datastream if stream_at is None else parse_id(record[stream_at])
             ids[number] = (stream or "").strip()
-        streams = _fetch_datastreams(client, sorted(set(ids.values()) - {""}))
+        streams = fetch_datastreams(client, sorted(set(ids.values()) - {""}))
 
         for number, record in kept:
             stream = ids[number]
@@ -136,16 +133,16 @@ def import_observations(
                 continue
             rows.append(Row(number, stream, payload))
     except (TableError, STAClientError) as exc:
-        _fail(str(exc))
+        fail(str(exc))
 
     if errors:
         for error in errors[:MAX_ERRORS_SHOWN]:
             print_error(escape(error))
         if len(errors) > MAX_ERRORS_SHOWN:
             print_error(f"... and {len(errors) - MAX_ERRORS_SHOWN} more.")
-        _fail("Nothing was imported.")
+        fail("Nothing was imported.")
     if not rows:
-        _fail("The table contains no observations.")
+        fail("The table contains no observations.")
 
     _print_summary(rows, streams)
     at_import = sum(r.payload["resultTime"] == import_time for r in rows)
@@ -170,7 +167,7 @@ def _send(client: STAClient, rows: list[Row], batch_size: int) -> None:
         batch = Batch()
         for row in chunk:
             # One group per request, so that a failure leaves no partial request.
-            batch.create(f"Datastreams({_key(row.datastream)})/Observations", row.payload,
+            batch.create(f"Datastreams({entity_key(row.datastream)})/Observations", row.payload,
                          id=f"row{row.number}", group="import")
         first, last = chunk[0].number, chunk[-1].number
         try:
@@ -195,29 +192,6 @@ def _send(client: STAClient, rows: list[Row], batch_size: int) -> None:
     print_success(f"Imported {done} observations.")
 
 
-def _fetch_datastreams(client: STAClient, ids: list[str]) -> dict[str, dict[str, Any]]:
-    """Return the Datastreams that exist, by id."""
-    if not ids:
-        return {}
-    batch = Batch()
-    for stream in ids:
-        batch.add("get", f"Datastreams({_key(stream)})?$select=id,name,observationType")
-    found = {}
-    for stream, result in zip(ids, client.batch(batch)):
-        if result.ok and isinstance(result.body, dict):
-            found[stream] = result.body
-        elif result.status not in (400, 404):
-            raise STAClientError(f"Cannot read Datastream {stream}: {result.error}")
-    return found
-
-
-def _key(entity_id: str) -> str:
-    """Return *entity_id* as written in a URL: numbers plain, text in quotes."""
-    if entity_id.isdecimal():
-        return entity_id
-    return "'" + entity_id.strip("'").replace("'", "''") + "'"
-
-
 def _padded(record: list[Any], table: Table) -> list[Any]:
     """Fill up rows that are shorter than the header."""
     return record + [None] * (len(table.headers) - len(record))
@@ -234,8 +208,3 @@ def _print_summary(rows: list[Row], streams: dict[str, dict[str, Any]]) -> None:
         table.add_row(escape(stream), escape(str(streams[stream].get("name", ""))),
                       str(len(when)), min(when), max(when))
     console.print(table)
-
-
-def _fail(message: str) -> None:
-    print_error(escape(message))
-    raise typer.Exit(1)

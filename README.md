@@ -11,6 +11,7 @@ Installs two equivalent commands: `sensorthings-tools` and the shorter `statools
 - Three auth modes: none, HTTP Basic, Keycloak OIDC (Resource Owner Password Credentials)
 - Export `list` results to **JSON** or **CSV** files via `--output` / `--format`
 - Import observations from Excel and CSV tables
+- Clean up observations: remove duplicates, or delete everything or a time period
 - Batch requests: send many operations in one call, optionally all-or-nothing
 - Rich terminal output (tables, syntax-highlighted JSON panels)
 - Zero-flag operation via `.env` file or environment variables
@@ -152,6 +153,37 @@ Add `--dry-run` to check the table and see what would be imported, without sendi
 - Rows without a value are left out.
 - If the server refuses a row, the import stops and tells you which `--start-row` to continue with.
 - Importing the same table twice creates every observation twice.
+
+### Clean up observations
+
+These commands delete many observations at once. Each shows what it is about to delete and asks for confirmation. There is no undo, so try `--dry-run` first.
+
+**They apply to all Datastreams on the server, unless you pass `--datastream`.**
+
+```bash
+# Remove duplicates: observations of a Datastream with the same phenomenonTime
+statools observation deduplicate
+
+# Delete a time period
+statools observation delete-period \
+      --from 2024-01-01 --to 2024-01-31 --timezone Europe/Berlin
+
+# Delete all observations
+statools observation delete-all
+
+# Only in certain Datastreams
+statools observation deduplicate --datastream 42 --datastream 43
+```
+
+| Option | Effect |
+|---|---|
+| `--datastream` | Clean up only this Datastream. Repeat it for several |
+| `--dry-run` | Show what would be deleted, without deleting |
+| `--yes` | Don't ask for confirmation |
+
+- **Duplicates:** the observation that was added first is kept, or the last one with `--keep last`. You are warned if duplicates have different results.
+- **Time periods:** both `--from` and `--to` are included, and a date given as `--to` includes that whole day. Leave one out for an open-ended period. Observations that cover a time span are only deleted if all of it lies within the period.
+- **Interruptions:** run the same command again to delete the rest.
 
 ### Batch requests
 
