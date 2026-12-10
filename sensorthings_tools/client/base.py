@@ -43,6 +43,18 @@ class STAClient:
     def _url(self, path: str) -> str:
         return f"{self._base_url}/{path.lstrip('/')}"
 
+    def _next_page(self, link: str) -> str:
+        """Return a nextLink as a URL on the configured server.
+
+        Servers behind a proxy can be set up with a wrong service root, so that
+        their links lead elsewhere.
+        """
+        if link.startswith(f"{self._base_url}/"):
+            return link
+        version = urlsplit(self._base_url).path.rstrip("/").rsplit("/", 1)[-1]
+        _, found, rest = link.partition(f"/{version}/")
+        return self._url(rest) if version and found else link
+
     def _raise_for_status(self, response: requests.Response) -> None:
         if response.status_code == 404:
             raise STANotFoundError(
@@ -96,7 +108,8 @@ class STAClient:
                 if max_results is not None and yielded >= max_results:
                     return
 
-            next_url = data.get("@iot.nextLink")
+            link = data.get("@iot.nextLink")
+            next_url = self._next_page(link) if link else None
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -110,15 +123,19 @@ class STAClient:
         self,
         entity_set: str,
         params: QueryParams | None = None,
+        page_size: int | None = None,
     ) -> list[dict[str, Any]]:
         """Return entities in *entity_set*, following pagination automatically.
 
         When *params.top* is set the result is hard-limited to that many
         entities client-side, so the limit is always respected regardless
-        of whether the server honours ``$top``.
+        of whether the server honours ``$top``. *page_size* asks for larger
+        pages without limiting the result; the server may send smaller ones.
         """
         url = self._url(entity_set)
         query = params.to_dict() if params else {}
+        if page_size is not None:
+            query.setdefault("$top", str(page_size))
         max_results = params.top if params else None
         self._logger.debug("LIST %s params=%s max_results=%s",
                            url, query, max_results)
