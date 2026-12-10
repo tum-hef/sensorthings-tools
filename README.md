@@ -10,6 +10,7 @@ Installs two equivalent commands: `sensorthings-tools` and the shorter `statools
 - Automatic pagination following `@iot.nextLink` — with a hard client-side `--top` limit
 - Three auth modes: none, HTTP Basic, Keycloak OIDC (Resource Owner Password Credentials)
 - Export `list` results to **JSON** or **CSV** files via `--output` / `--format`
+- Batch requests: send many operations in one call, optionally all-or-nothing
 - Rich terminal output (tables, syntax-highlighted JSON panels)
 - Zero-flag operation via `.env` file or environment variables
 
@@ -110,6 +111,66 @@ Every entity type exposes the same four commands:
 | `delete <id>` | DELETE an entity (`--yes` to skip prompt) |
 
 Entity prefixes: `thing`, `location`, `datastream`, `sensor`, `observed-property`, `observation`.
+
+### Batch requests
+
+`statools batch` sends several requests in one call, using FROST-Server's [JSON batch extension](https://fraunhoferiosb.github.io/FROST-Server/extensions/JsonBatchRequest.html).
+
+```bash
+statools batch --file batch.json
+statools batch --file batch.json --output responses.json
+```
+
+This example creates a Thing and a Datastream for it, using an existing Sensor and ObservedProperty:
+
+```json
+{
+  "requests": [
+    {
+      "id": "station",
+      "atomicityGroup": "setup",
+      "method": "post",
+      "url": "Things",
+      "body": {"name": "Station A", "description": "Weather station"}
+    },
+    {
+      "id": "temperature",
+      "atomicityGroup": "setup",
+      "method": "post",
+      "url": "$station/Datastreams",
+      "body": {
+        "name": "Temperature",
+        "description": "Air temperature",
+        "observationType": "http://www.opengis.net/def/observationType/OGC-OM/2.0/OM_Measurement",
+        "unitOfMeasurement": {"name": "degree Celsius", "symbol": "°C", "definition": "ucum:Cel"},
+        "Sensor": {"@iot.id": 1},
+        "ObservedProperty": {"@iot.id": 1}
+      }
+    }
+  ]
+}
+```
+
+- **Groups:** requests with the same `atomicityGroup` succeed or fail together, and must be next to each other. Requests without one are independent.
+- **References:** `$station` refers to the entity from an earlier request in the same group.
+- **Conditions:** `"if": "not $search"` runs a request only if the earlier query `search` in the same group found nothing. Use this to create an entity only if it doesn't exist yet.
+- **URLs:** write them as plain text. FROST-Server rejects `%20` and similar inside a batch.
+- **Queries:** each one returns a single page of results.
+
+The command exits with status 1 if any request fails. It also marks requests that were undone because their group failed, which the server itself reports as successful. Batches that delete entities ask for confirmation unless you pass `--yes`.
+
+The same from Python:
+
+```python
+from sensorthings_tools.client import Batch, STAClient
+
+batch = Batch()
+thing = batch.create("Things", {"name": "Station A", "description": "Weather station"}, group="setup")
+batch.add("patch", f"${thing}", {"description": "Moved to the roof"}, group="setup")
+
+for result in STAClient("https://example.com/v1.1").batch(batch):
+    print(result.request.id, result.ok, result.status, result.location)
+```
 
 ## Project layout
 
