@@ -6,6 +6,7 @@ from typing import Annotated, Optional
 import typer
 
 from sensorthings_tools.cli._shared import get_cli_context, load_payload, make_query_params
+from sensorthings_tools.cli.observation_import import import_observations
 from sensorthings_tools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
 from sensorthings_tools.client.entity_sets import EntitySet
 from sensorthings_tools.client.exceptions import STAClientError
@@ -14,6 +15,7 @@ ENTITY_SET = EntitySet.OBSERVATIONS.value
 
 observations_app = typer.Typer(
     name="observation", help="Manage Observation entities.")
+observations_app.command("import")(import_observations)
 
 
 @observations_app.command("list")

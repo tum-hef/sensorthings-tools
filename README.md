@@ -10,6 +10,7 @@ Installs two equivalent commands: `sensorthings-tools` and the shorter `statools
 - Automatic pagination following `@iot.nextLink` — with a hard client-side `--top` limit
 - Three auth modes: none, HTTP Basic, Keycloak OIDC (Resource Owner Password Credentials)
 - Export `list` results to **JSON** or **CSV** files via `--output` / `--format`
+- Import observations from Excel and CSV tables
 - Batch requests: send many operations in one call, optionally all-or-nothing
 - Rich terminal output (tables, syntax-highlighted JSON panels)
 - Zero-flag operation via `.env` file or environment variables
@@ -112,6 +113,46 @@ Every entity type exposes the same four commands:
 
 Entity prefixes: `thing`, `location`, `datastream`, `sensor`, `observed-property`, `observation`.
 
+### Import observations from a table
+
+`statools observation import` reads observations from an Excel (`.xlsx`) or CSV file. It sends them as [batch requests](#batch-requests), so it needs FROST-Server.
+
+**One table per Datastream:** give the Datastream's ID.
+
+```bash
+statools observation import --file station.xlsx \
+      --phenomenon-time-column Time --value-column Temperature \
+      --datastream 42 --timezone Europe/Berlin
+```
+
+**One table for many Datastreams:** name the column that holds the Datastream IDs.
+
+```bash
+statools observation import --file all.csv \
+      --phenomenon-time-column Time --value-column Value \
+      --datastream-column DatastreamID --timezone UTC
+```
+
+Add `--dry-run` to check the table and see what would be imported, without sending anything.
+
+| Option | Use it when |
+|---|---|
+| `--timezone` | Times don't state a time zone, as is always the case for Excel dates |
+| `--time-format` | Times are text in another format than ISO 8601, e.g. `'%d.%m.%Y %H:%M'` |
+| `--phenomenon-time-column` twice | The date and the time are in separate columns |
+| `--result-time-column` | The table has a column for the `resultTime` (default: the time of the import) |
+| `--decimal ,` | Numbers are text with a decimal comma |
+| `--sheet` | The data is not on the first Excel sheet |
+| `--header-row` | The column names are not in the first row |
+| `--delimiter`, `--encoding` | A CSV file is not read correctly |
+| `--start-row` | You want to continue an interrupted import |
+| `--batch-size` | The server rejects large requests (default: 1000 observations) |
+
+- The whole table is checked first. If any row has a problem, nothing is imported.
+- Rows without a value are left out.
+- If the server refuses a row, the import stops and tells you which `--start-row` to continue with.
+- Importing the same table twice creates every observation twice.
+
 ### Batch requests
 
 `statools batch` sends several requests in one call, using FROST-Server's [JSON batch extension](https://fraunhoferiosb.github.io/FROST-Server/extensions/JsonBatchRequest.html).
@@ -151,7 +192,7 @@ This example creates a Thing and a Datastream for it, using an existing Sensor a
 }
 ```
 
-- **Groups:** requests with the same `atomicityGroup` succeed or fail together, and must be next to each other. Requests without one are independent.
+- **Groups:** requests with the same `atomicityGroup` succeed or fail together, and must be next to each other. Requests without one are independent, but after a failure FROST-Server may refuse the rest of the batch with HTTP 500. Send those again.
 - **References:** `$station` refers to the entity from an earlier request in the same group.
 - **Conditions:** `"if": "not $search"` runs a request only if the earlier query `search` in the same group found nothing. Use this to create an entity only if it doesn't exist yet.
 - **URLs:** write them as plain text. FROST-Server rejects `%20` and similar inside a batch.
