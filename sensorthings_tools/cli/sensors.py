@@ -5,19 +5,18 @@ from typing import Annotated, Optional
 
 import typer
 
-from statools.cli._shared import get_cli_context, load_payload, make_query_params
-from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from statools.client.entity_sets import EntitySet
-from statools.client.exceptions import STAClientError
+from sensorthings_tools.cli._shared import get_cli_context, load_payload, make_query_params
+from sensorthings_tools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from sensorthings_tools.client.entity_sets import EntitySet
+from sensorthings_tools.client.exceptions import STAClientError
 
-ENTITY_SET = EntitySet.OBSERVED_PROPERTIES.value
+ENTITY_SET = EntitySet.SENSORS.value
 
-observed_properties_app = typer.Typer(
-    name="observed-property", help="Manage ObservedProperty entities.")
+sensors_app = typer.Typer(name="sensor", help="Manage Sensor entities.")
 
 
-@observed_properties_app.command("list")
-def list_observed_properties(
+@sensors_app.command("list")
+def list_sensors(
     ctx: typer.Context,
     filter: Annotated[Optional[str], typer.Option(
         "--filter", "-f", help="OData $filter expression")] = None,
@@ -40,7 +39,7 @@ def list_observed_properties(
     fmt: Annotated[OutputFormat, typer.Option(
         "--format", help="Output file format")] = OutputFormat.json,
 ) -> None:
-    """List ObservedProperties."""
+    """List Sensors."""
     cli_ctx = get_cli_context(ctx)
     params = make_query_params(
         filter, select, expand, top, skip, count, orderby, result_format)
@@ -56,14 +55,14 @@ def list_observed_properties(
         print_entity_table(entities, ENTITY_SET)
 
 
-@observed_properties_app.command("get")
-def get_observed_property(
+@sensors_app.command("get")
+def get_sensor(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="ObservedProperty @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
     expand: Annotated[Optional[str], typer.Option(
         "--expand", "-e", help="OData $expand")] = None,
 ) -> None:
-    """Get a single ObservedProperty by ID."""
+    """Get a single Sensor by ID."""
     cli_ctx = get_cli_context(ctx)
     params = {"$expand": expand} if expand else None
     try:
@@ -71,18 +70,18 @@ def get_observed_property(
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_entity(entity, title=f"ObservedProperty ({entity_id})")
+    print_entity(entity, title=f"Sensor ({entity_id})")
 
 
-@observed_properties_app.command("create")
-def create_observed_property(
+@sensors_app.command("create")
+def create_sensor(
     ctx: typer.Context,
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Create a new ObservedProperty."""
+    """Create a new Sensor."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -90,21 +89,20 @@ def create_observed_property(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(
-        f"ObservedProperty created (id={entity.get('@iot.id', '?')})")
-    print_entity(entity, title="Created ObservedProperty")
+    print_success(f"Sensor created (id={entity.get('@iot.id', '?')})")
+    print_entity(entity, title="Created Sensor")
 
 
-@observed_properties_app.command("patch")
-def patch_observed_property(
+@sensors_app.command("patch")
+def patch_sensor(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="ObservedProperty @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Patch (partial update) an ObservedProperty by ID."""
+    """Patch (partial update) a Sensor by ID."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -112,25 +110,25 @@ def patch_observed_property(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"ObservedProperty {entity_id} updated.")
+    print_success(f"Sensor {entity_id} updated.")
     entity = cli_ctx.client.get(ENTITY_SET, entity_id)
-    print_entity(entity, title=f"ObservedProperty ({entity_id})")
+    print_entity(entity, title=f"Sensor ({entity_id})")
 
 
-@observed_properties_app.command("delete")
-def delete_observed_property(
+@sensors_app.command("delete")
+def delete_sensor(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="ObservedProperty @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
     yes: Annotated[bool, typer.Option(
         "--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
-    """Delete an ObservedProperty by ID."""
+    """Delete a Sensor by ID."""
     if not yes:
-        typer.confirm(f"Delete ObservedProperty {entity_id}?", abort=True)
+        typer.confirm(f"Delete Sensor {entity_id}?", abort=True)
     cli_ctx = get_cli_context(ctx)
     try:
         cli_ctx.client.delete(ENTITY_SET, entity_id)
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"ObservedProperty {entity_id} deleted.")
+    print_success(f"Sensor {entity_id} deleted.")

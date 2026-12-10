@@ -5,18 +5,19 @@ from typing import Annotated, Optional
 
 import typer
 
-from statools.cli._shared import get_cli_context, load_payload, make_query_params
-from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from statools.client.entity_sets import EntitySet
-from statools.client.exceptions import STAClientError
+from sensorthings_tools.cli._shared import get_cli_context, load_payload, make_query_params
+from sensorthings_tools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from sensorthings_tools.client.entity_sets import EntitySet
+from sensorthings_tools.client.exceptions import STAClientError
 
-ENTITY_SET = EntitySet.SENSORS.value
+ENTITY_SET = EntitySet.DATASTREAMS.value
 
-sensors_app = typer.Typer(name="sensor", help="Manage Sensor entities.")
+datastreams_app = typer.Typer(
+    name="datastream", help="Manage Datastream entities.")
 
 
-@sensors_app.command("list")
-def list_sensors(
+@datastreams_app.command("list")
+def list_datastreams(
     ctx: typer.Context,
     filter: Annotated[Optional[str], typer.Option(
         "--filter", "-f", help="OData $filter expression")] = None,
@@ -39,7 +40,7 @@ def list_sensors(
     fmt: Annotated[OutputFormat, typer.Option(
         "--format", help="Output file format")] = OutputFormat.json,
 ) -> None:
-    """List Sensors."""
+    """List Datastreams."""
     cli_ctx = get_cli_context(ctx)
     params = make_query_params(
         filter, select, expand, top, skip, count, orderby, result_format)
@@ -55,14 +56,14 @@ def list_sensors(
         print_entity_table(entities, ENTITY_SET)
 
 
-@sensors_app.command("get")
-def get_sensor(
+@datastreams_app.command("get")
+def get_datastream(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
     expand: Annotated[Optional[str], typer.Option(
         "--expand", "-e", help="OData $expand")] = None,
 ) -> None:
-    """Get a single Sensor by ID."""
+    """Get a single Datastream by ID."""
     cli_ctx = get_cli_context(ctx)
     params = {"$expand": expand} if expand else None
     try:
@@ -70,18 +71,18 @@ def get_sensor(
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_entity(entity, title=f"Sensor ({entity_id})")
+    print_entity(entity, title=f"Datastream ({entity_id})")
 
 
-@sensors_app.command("create")
-def create_sensor(
+@datastreams_app.command("create")
+def create_datastream(
     ctx: typer.Context,
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Create a new Sensor."""
+    """Create a new Datastream."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -89,20 +90,20 @@ def create_sensor(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Sensor created (id={entity.get('@iot.id', '?')})")
-    print_entity(entity, title="Created Sensor")
+    print_success(f"Datastream created (id={entity.get('@iot.id', '?')})")
+    print_entity(entity, title="Created Datastream")
 
 
-@sensors_app.command("patch")
-def patch_sensor(
+@datastreams_app.command("patch")
+def patch_datastream(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Patch (partial update) a Sensor by ID."""
+    """Patch (partial update) a Datastream by ID."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -110,25 +111,25 @@ def patch_sensor(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Sensor {entity_id} updated.")
+    print_success(f"Datastream {entity_id} updated.")
     entity = cli_ctx.client.get(ENTITY_SET, entity_id)
-    print_entity(entity, title=f"Sensor ({entity_id})")
+    print_entity(entity, title=f"Datastream ({entity_id})")
 
 
-@sensors_app.command("delete")
-def delete_sensor(
+@datastreams_app.command("delete")
+def delete_datastream(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Sensor @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Datastream @iot.id")],
     yes: Annotated[bool, typer.Option(
         "--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
-    """Delete a Sensor by ID."""
+    """Delete a Datastream by ID."""
     if not yes:
-        typer.confirm(f"Delete Sensor {entity_id}?", abort=True)
+        typer.confirm(f"Delete Datastream {entity_id}?", abort=True)
     cli_ctx = get_cli_context(ctx)
     try:
         cli_ctx.client.delete(ENTITY_SET, entity_id)
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Sensor {entity_id} deleted.")
+    print_success(f"Datastream {entity_id} deleted.")

@@ -5,18 +5,18 @@ from typing import Annotated, Optional
 import typer
 from rich.console import Console
 
-from statools.cli.context import build_context
-from statools.cli.datastreams import datastreams_app
-from statools.cli.locations import locations_app
-from statools.cli.observations import observations_app
-from statools.cli.observed_properties import observed_properties_app
-from statools.cli.output import print_entity, print_error
-from statools.cli.sensors import sensors_app
-from statools.cli.things import things_app
-from statools.client.exceptions import STAClientError
+from sensorthings_tools.cli.context import build_context
+from sensorthings_tools.cli.datastreams import datastreams_app
+from sensorthings_tools.cli.locations import locations_app
+from sensorthings_tools.cli.observations import observations_app
+from sensorthings_tools.cli.observed_properties import observed_properties_app
+from sensorthings_tools.cli.output import print_entity, print_error
+from sensorthings_tools.cli.sensors import sensors_app
+from sensorthings_tools.cli.things import things_app
+from sensorthings_tools.client.exceptions import STAClientError
 
 app = typer.Typer(
-    name="statools",
+    name="sensorthings-tools",
     help="OGC SensorThings API CLI client.",
     no_args_is_help=True,
 )

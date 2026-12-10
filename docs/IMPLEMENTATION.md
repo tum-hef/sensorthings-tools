@@ -1,13 +1,13 @@
-# statools — Implementation Reference
+# sensorthings-tools — Implementation Reference
 
-`statools` is a Python package that provides both a **CLI client** and an importable **library** for the [OGC SensorThings API (STA)](https://www.ogc.org/standards/sensorthings). It is built on top of Typer, Rich, Pydantic v2, and `requests`.
+`sensorthings-tools` is a Python package that provides both a **CLI client** and an importable **library** for the [OGC SensorThings API (STA)](https://www.ogc.org/standards/sensorthings). It is built on top of Typer, Rich, Pydantic v2, and `requests`.
 
 ---
 
 ## Package Layout
 
 ```
-statools/
+sensorthings_tools/
 ├── __init__.py
 ├── config.py                  # Pydantic-Settings config (env / .env)
 ├── logger.py                  # Rotating-file + stderr logger factory
@@ -68,7 +68,7 @@ Requires **Python ≥ 3.11** and setuptools ≥ 68 (build backend: `setuptools.b
 
 ---
 
-## Configuration (`statools/config.py`)
+## Configuration (`sensorthings_tools/config.py`)
 
 Settings are managed via `pydantic-settings`. Values can be provided in any of:
 - environment variables
@@ -99,7 +99,7 @@ STA_PASSWORD=secret
 
 ---
 
-## Auth Providers (`statools/auth/`)
+## Auth Providers (`sensorthings_tools/auth/`)
 
 All providers implement the `AuthProvider` ABC (`base.py`):
 
@@ -125,7 +125,7 @@ Returns the correct provider (or `None` for `auth_type="none"`) based on `settin
 
 ---
 
-## HTTP Client (`statools/client/`)
+## HTTP Client (`sensorthings_tools/client/`)
 
 ### `EntitySet` enum
 
@@ -174,7 +174,7 @@ When `params.top` is set, `list()` passes it as `max_results` to `_paginate()`. 
 
 ---
 
-## OData Query Params (`statools/models/query_params.py`)
+## OData Query Params (`sensorthings_tools/models/query_params.py`)
 
 ```python
 class QueryParams(BaseModel):
@@ -191,12 +191,13 @@ class QueryParams(BaseModel):
 
 ---
 
-## CLI (`statools/cli/`)
+## CLI (`sensorthings_tools/cli/`)
 
 ### Entry point
 
 ```
-statools = "statools.cli.main:app"
+sensorthings-tools = "sensorthings_tools.cli.main:app"
+statools = "sensorthings_tools.cli.main:app"
 ```
 
 Invoked as `statools [GLOBAL OPTIONS] <entity> <command> [COMMAND OPTIONS]`.
@@ -349,8 +350,8 @@ statools thing list --expand "Locations(\$select=location)" --output things_loca
 ### Things with Locations (Python client)
 
 ```python
-from statools.client.base import STAClient
-from statools.models.query_params import QueryParams
+from sensorthings_tools.client.base import STAClient
+from sensorthings_tools.models.query_params import QueryParams
 
 client = STAClient("http://your-server/v1.1")
 
@@ -388,7 +389,7 @@ geojson = resp.json()  # proper GeoJSON FeatureCollection
 Or extend `QueryParams` to support the parameter natively:
 
 ```python
-from statools.models.query_params import QueryParams as _Base
+from sensorthings_tools.models.query_params import QueryParams as _Base
 
 class QueryParamsExt(_Base):
     result_format: str | None = None

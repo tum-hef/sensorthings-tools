@@ -6,8 +6,8 @@ from typing import Any
 
 import requests
 
-from statools.auth.base import AuthProvider
-from statools.models.query_params import QueryParams
+from sensorthings_tools.auth.base import AuthProvider
+from sensorthings_tools.models.query_params import QueryParams
 
 from .exceptions import STAAuthError, STAClientError, STANotFoundError
 

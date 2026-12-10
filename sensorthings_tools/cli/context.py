@@ -4,10 +4,10 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from statools.auth.factory import create_auth
-from statools.client.base import STAClient
-from statools.config import Settings, get_settings
-from statools.logger import get_logger
+from sensorthings_tools.auth.factory import create_auth
+from sensorthings_tools.client.base import STAClient
+from sensorthings_tools.config import Settings, get_settings
+from sensorthings_tools.logger import get_logger
 
 
 @dataclass
@@ -56,7 +56,7 @@ def build_context(
         settings = settings.model_copy(update=overrides)
 
     effective_verbose = settings.sta_verbose
-    log = get_logger("statools", settings.sta_log_file,
+    log = get_logger("sensorthings_tools", settings.sta_log_file,
                      verbose=effective_verbose)
     auth = create_auth(settings)
     client = STAClient(settings.sta_base_url, auth=auth, logger=log)

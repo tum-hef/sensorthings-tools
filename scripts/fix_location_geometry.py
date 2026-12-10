@@ -19,10 +19,10 @@ Usage
 """
 
 from __future__ import annotations
-from statools.config import get_settings
-from statools.client.exceptions import STAClientError
-from statools.client.base import STAClient
-from statools.auth.factory import create_auth
+from sensorthings_tools.config import get_settings
+from sensorthings_tools.client.exceptions import STAClientError
+from sensorthings_tools.client.base import STAClient
+from sensorthings_tools.auth.factory import create_auth
 
 import argparse
 import logging

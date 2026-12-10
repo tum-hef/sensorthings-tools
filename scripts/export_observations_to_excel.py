@@ -53,8 +53,8 @@ from openpyxl.styles import Font
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
-from statools.auth.factory import create_auth  # noqa: E402
-from statools.config import Settings  # noqa: E402
+from sensorthings_tools.auth.factory import create_auth  # noqa: E402
+from sensorthings_tools.config import Settings  # noqa: E402
 
 EXCEL_MAX_ROWS = 1_048_576
 SHEET_NAME_MAX = 31

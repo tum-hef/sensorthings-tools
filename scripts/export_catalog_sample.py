@@ -66,7 +66,7 @@ from export_observations_to_excel import (  # noqa: E402
     safe_filename,
     short_datastream_name,
 )
-from statools.config import Settings  # noqa: E402
+from sensorthings_tools.config import Settings  # noqa: E402
 
 DATASTREAMS_TOP = 1000
 
