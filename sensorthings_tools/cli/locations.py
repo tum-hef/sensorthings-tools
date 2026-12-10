@@ -5,19 +5,18 @@ from typing import Annotated, Optional
 
 import typer
 
-from statools.cli._shared import get_cli_context, load_payload, make_query_params
-from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from statools.client.entity_sets import EntitySet
-from statools.client.exceptions import STAClientError
+from sensorthings_tools.cli._shared import get_cli_context, load_payload, make_query_params
+from sensorthings_tools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from sensorthings_tools.client.entity_sets import EntitySet
+from sensorthings_tools.client.exceptions import STAClientError
 
-ENTITY_SET = EntitySet.OBSERVATIONS.value
+ENTITY_SET = EntitySet.LOCATIONS.value
 
-observations_app = typer.Typer(
-    name="observation", help="Manage Observation entities.")
+locations_app = typer.Typer(name="location", help="Manage Location entities.")
 
 
-@observations_app.command("list")
-def list_observations(
+@locations_app.command("list")
+def list_locations(
     ctx: typer.Context,
     filter: Annotated[Optional[str], typer.Option(
         "--filter", "-f", help="OData $filter expression")] = None,
@@ -40,7 +39,7 @@ def list_observations(
     fmt: Annotated[OutputFormat, typer.Option(
         "--format", help="Output file format")] = OutputFormat.json,
 ) -> None:
-    """List Observations."""
+    """List Locations."""
     cli_ctx = get_cli_context(ctx)
     params = make_query_params(
         filter, select, expand, top, skip, count, orderby, result_format)
@@ -56,14 +55,14 @@ def list_observations(
         print_entity_table(entities, ENTITY_SET)
 
 
-@observations_app.command("get")
-def get_observation(
+@locations_app.command("get")
+def get_location(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Location @iot.id")],
     expand: Annotated[Optional[str], typer.Option(
         "--expand", "-e", help="OData $expand")] = None,
 ) -> None:
-    """Get a single Observation by ID."""
+    """Get a single Location by ID."""
     cli_ctx = get_cli_context(ctx)
     params = {"$expand": expand} if expand else None
     try:
@@ -71,18 +70,18 @@ def get_observation(
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_entity(entity, title=f"Observation ({entity_id})")
+    print_entity(entity, title=f"Location ({entity_id})")
 
 
-@observations_app.command("create")
-def create_observation(
+@locations_app.command("create")
+def create_location(
     ctx: typer.Context,
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Create a new Observation."""
+    """Create a new Location."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -90,20 +89,20 @@ def create_observation(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Observation created (id={entity.get('@iot.id', '?')})")
-    print_entity(entity, title="Created Observation")
+    print_success(f"Location created (id={entity.get('@iot.id', '?')})")
+    print_entity(entity, title="Created Location")
 
 
-@observations_app.command("patch")
-def patch_observation(
+@locations_app.command("patch")
+def patch_location(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Location @iot.id")],
     data: Annotated[Optional[str], typer.Option(
         "--data", "-d", help="JSON payload string")] = None,
     file: Annotated[Optional[Path], typer.Option(
         "--file", "-F", help="Path to JSON file")] = None,
 ) -> None:
-    """Patch (partial update) an Observation by ID."""
+    """Patch (partial update) a Location by ID."""
     cli_ctx = get_cli_context(ctx)
     try:
         payload = load_payload(data, file)
@@ -111,25 +110,25 @@ def patch_observation(
     except (typer.BadParameter, STAClientError) as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Observation {entity_id} updated.")
+    print_success(f"Location {entity_id} updated.")
     entity = cli_ctx.client.get(ENTITY_SET, entity_id)
-    print_entity(entity, title=f"Observation ({entity_id})")
+    print_entity(entity, title=f"Location ({entity_id})")
 
 
-@observations_app.command("delete")
-def delete_observation(
+@locations_app.command("delete")
+def delete_location(
     ctx: typer.Context,
-    entity_id: Annotated[str, typer.Argument(help="Observation @iot.id")],
+    entity_id: Annotated[str, typer.Argument(help="Location @iot.id")],
     yes: Annotated[bool, typer.Option(
         "--yes", "-y", help="Skip confirmation prompt")] = False,
 ) -> None:
-    """Delete an Observation by ID."""
+    """Delete a Location by ID."""
     if not yes:
-        typer.confirm(f"Delete Observation {entity_id}?", abort=True)
+        typer.confirm(f"Delete Location {entity_id}?", abort=True)
     cli_ctx = get_cli_context(ctx)
     try:
         cli_ctx.client.delete(ENTITY_SET, entity_id)
     except STAClientError as exc:
         print_error(str(exc))
         raise typer.Exit(1)
-    print_success(f"Observation {entity_id} deleted.")
+    print_success(f"Location {entity_id} deleted.")

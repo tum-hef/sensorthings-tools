@@ -7,8 +7,8 @@ from typing import Any
 
 import typer
 
-from statools.cli.context import CLIContext
-from statools.models.query_params import QueryParams
+from sensorthings_tools.cli.context import CLIContext
+from sensorthings_tools.models.query_params import QueryParams
 
 
 def get_cli_context(ctx: typer.Context) -> CLIContext:

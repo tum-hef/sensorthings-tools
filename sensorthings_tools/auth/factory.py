@@ -7,7 +7,7 @@ from .basic import BasicAuthProvider
 from .keycloak import KeycloakPasswordAuth
 
 if TYPE_CHECKING:
-    from statools.config import Settings
+    from sensorthings_tools.config import Settings
 
 
 def create_auth(settings: "Settings") -> AuthProvider | None:

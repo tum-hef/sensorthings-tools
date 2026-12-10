@@ -1,6 +1,8 @@
-# sensorthingsapi-utils
+# sensorthings-tools
 
-A Python CLI client and library (`statools`) for the [OGC SensorThings API](https://www.ogc.org/standard/sensorthings/).
+A Python CLI client and library for the [OGC SensorThings API](https://www.ogc.org/standard/sensorthings/).
+
+Installs two equivalent commands: `sensorthings-tools` and the shorter `statools`. Import it in Python as `sensorthings_tools`.
 
 ## Features
 
@@ -112,7 +114,7 @@ Entity prefixes: `thing`, `location`, `datastream`, `sensor`, `observed-property
 ## Project layout
 
 ```
-statools/
+sensorthings_tools/
 ├── auth/          # Auth providers (none, basic, keycloak)
 ├── cli/           # Typer CLI commands, Rich output, shared helpers
 ├── client/        # STAClient HTTP client with pagination

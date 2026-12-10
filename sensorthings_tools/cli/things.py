@@ -5,10 +5,10 @@ from typing import Annotated, Optional
 
 import typer
 
-from statools.cli._shared import get_cli_context, load_payload, make_query_params
-from statools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
-from statools.client.entity_sets import EntitySet
-from statools.client.exceptions import STAClientError
+from sensorthings_tools.cli._shared import get_cli_context, load_payload, make_query_params
+from sensorthings_tools.cli.output import OutputFormat, print_entity, print_entity_table, print_error, print_success, write_output
+from sensorthings_tools.client.entity_sets import EntitySet
+from sensorthings_tools.client.exceptions import STAClientError
 
 ENTITY_SET = EntitySet.THINGS.value
 
