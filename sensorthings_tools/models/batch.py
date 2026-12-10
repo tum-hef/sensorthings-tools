@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -55,6 +56,21 @@ class BatchResult(BaseModel):
     @property
     def ok(self) -> bool:
         return 200 <= self.status < 300 and not self.rolled_back
+
+    @property
+    def error(self) -> str | None:
+        """Why the request was not applied, or None if it was."""
+        if self.ok:
+            return None
+        if self.rolled_back:
+            return "Rolled back: another request in the group failed."
+        if self.status == 0:
+            return "No response from the server."
+        if not self.body:
+            return f"The server refused the request (HTTP {self.status})."
+        if isinstance(self.body, dict) and isinstance(self.body.get("message"), str):
+            return self.body["message"]
+        return self.body if isinstance(self.body, str) else json.dumps(self.body, ensure_ascii=False)
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"id": self.request.id, "status": self.status}

@@ -1,7 +1,9 @@
 """Create Thing entities (with nested Locations and Datastreams) from an Excel file.
 
-Reads device rows from the Excel spreadsheet and performs a single deep-insert
-POST per row to the SensorThings API Things endpoint.  The JSON payload is built
+Reads device rows from the Excel spreadsheet and performs one deep insert per row
+on the SensorThings API Things endpoint.  The inserts are sent as JSON batches
+(--batch-size), which requires FROST-Server.  Rows refused in a batch are sent
+again one at a time.  The JSON payload is built
 from the template file supplied via --template (defaults to the bundled
 thing_location_ds-template.json).
 
@@ -13,13 +15,14 @@ Usage
     python scripts/create_things_from_excel.py \
         --excel path/to/bf5_nodes.xlsx \
         --template path/to/thing_location_ds-template.json \
-        [--dry-run]
+        [--batch-size 50] [--dry-run]
 """
 
 from __future__ import annotations
 from sensorthings_tools.config import get_settings
 from sensorthings_tools.client.exceptions import STAClientError
 from sensorthings_tools.client.base import STAClient
+from sensorthings_tools.client.batch import Batch
 from sensorthings_tools.auth.factory import create_auth
 
 import argparse
@@ -130,7 +133,14 @@ def parse_args() -> argparse.Namespace:
         "--dry-run", action="store_true",
         help="Print payloads without sending any requests.",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--batch-size", type=int, default=50,
+        help="Number of Things to send per request (default: 50).",
+    )
+    args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be at least 1")
+    return args
 
 
 def main() -> None:
@@ -177,17 +187,42 @@ def main() -> None:
 
     created = 0
     failed = 0
-    for row in rows:
-        description = row["Description"]
-        payload = build_payload(template, row)
+    for start in range(0, len(rows), args.batch_size):
+        chunk = rows[start:start + args.batch_size]
+        payloads = [build_payload(template, row) for row in chunk]
+        batch = Batch()
+        for payload in payloads:
+            batch.create("Things", payload)
         try:
-            entity = client.create("Things", payload)
-            iot_id = entity.get("@iot.id", "?")
-            log.info("Created Thing '%s'  (@iot.id=%s)", description, iot_id)
-            created += 1
+            results = client.batch(batch)
         except STAClientError as exc:
-            log.error("Failed to create Thing '%s': %s", description, exc)
-            failed += 1
+            # The server may have applied part of the batch, so don't go on blindly.
+            log.error("Stopped at device rows %d to %d: %s",
+                      start + 1, start + len(chunk), exc)
+            log.info("%d created, %d failed, %d unknown, %d not sent.", created, failed,
+                     len(chunk), len(rows) - start - len(chunk))
+            sys.exit(1)
+        for row, payload, result in zip(chunk, payloads, results):
+            description = row["Description"]
+            if result.ok:
+                log.info("Created Thing '%s'  (%s)", description,
+                         (result.location or "?").rsplit("/", 1)[-1])
+                created += 1
+            elif result.status == 0:
+                log.error("Failed to create Thing '%s': %s", description, result.error)
+                failed += 1
+            else:
+                # After one failure, FROST-Server may refuse the rest of a batch
+                # as well, and it does not say why. On its own, the request
+                # either works or returns the actual error message.
+                try:
+                    entity = client.create("Things", payload)
+                    log.info("Created Thing '%s'  (Things(%s))", description,
+                             entity.get("@iot.id", "?"))
+                    created += 1
+                except STAClientError as exc:
+                    log.error("Failed to create Thing '%s': %s", description, exc)
+                    failed += 1
 
     log.info("Done — %d created, %d failed.", created, failed)
     if failed:

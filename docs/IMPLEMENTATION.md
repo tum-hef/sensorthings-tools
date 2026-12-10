@@ -11,6 +11,7 @@ sensorthings_tools/
 ├── __init__.py
 ├── config.py                  # Pydantic-Settings config (env / .env)
 ├── logger.py                  # Rotating-file + stderr logger factory
+├── tables.py                  # Reading observations from Excel and CSV
 │
 ├── models/                    # Pydantic data models
 │   ├── query_params.py        # OData query option wrapper
@@ -45,7 +46,8 @@ sensorthings_tools/
     ├── datastreams.py
     ├── sensors.py
     ├── observed_properties.py
-    └── observations.py
+    ├── observations.py
+    └── observation_import.py  # observation import command
 ```
 
 ---
@@ -190,6 +192,7 @@ Some behaviour makes up for things FROST-Server (2.6.0) does not report:
 | A group whose requests are not adjacent is split into separate transactions | `Batch.validate()` raises `ValueError` |
 | An `if` that refers to an id outside its group is treated as "not found" | `Batch.validate()` raises `ValueError` |
 | An unknown field stops the batch after earlier requests were applied | `BatchRequest` rejects unknown fields |
+| After a failure, later ungrouped requests may be refused with HTTP 500 | Nothing, as the status is correct; `create_things_from_excel.py` sends them again one by one |
 | Some failed responses have no `id` | `Batch._align()` falls back to the order of the responses |
 | URLs inside a batch are not percent-decoded | `Batch.get()` sends them as plain text |
 
@@ -308,6 +311,18 @@ Sends a PATCH (partial update) for an entity. Only the provided fields are updat
 statools batch [--data '{"requests": [...]}'] [--file batch.json] [--output FILE] [--yes]
 ```
 Sends a JSON batch and shows one row per request. `GET` results are printed unless `--output` is given. Exits with status 1 if any request was not applied, and asks for confirmation if the batch contains deletes.
+
+### `observation import` (`cli/observation_import.py`, `tables.py`)
+```
+statools observation import --file FILE --phenomenon-time-column NAME --value-column NAME
+                 (--datastream ID | --datastream-column NAME) [--result-time-column NAME] [--timezone TZ] [--dry-run] ...
+```
+1. `tables.read_table()` opens the Excel or CSV file. Rows keep their number in the file, for error messages.
+2. The Datastreams are fetched in one batch, to check that they exist and to get their `observationType`.
+3. `tables.parse_timestamp()` and `tables.parse_result()` convert each row. Times become UTC; a time without a time zone is an error unless `--timezone` is given. Without a result time column, or where its cell is empty, `resultTime` is the time the import started. Results must fit the `observationType`, e.g. be numeric for `OM_Measurement`.
+4. If any row has an error, the import stops here. Otherwise the observations are sent in batches of `--batch-size`.
+
+Each batch is one atomicity group, so it is imported fully or not at all. The import stops at the first failure and reports the row to continue from.
 
 ### Rich output (`cli/output.py`)
 

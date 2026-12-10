@@ -82,14 +82,10 @@ def _print_results(results: list[BatchResult]) -> None:
 
 
 def _summary(result: BatchResult) -> str:
-    if result.rolled_back:
-        return "Rolled back: another request in the group failed."
-    if result.status == 0:
-        return "No response from the server."
+    if result.error:
+        return result.error
     if isinstance(result.body, str):
         return result.body
-    if not result.ok:
-        return json.dumps(result.body, ensure_ascii=False) if result.body else "Failed."
     if result.location:
         return result.location.rsplit("/", 1)[-1]
     if isinstance(result.body, dict) and isinstance(result.body.get("value"), list):
